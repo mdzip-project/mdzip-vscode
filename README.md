@@ -12,7 +12,7 @@ Visual Studio Code extension to edit MDZip (`.mdz`) files — Markdown plus its 
 - **Document title editing** - set the package title from the toolbar.
 - **Archive contents browser** - browse Markdown, text, image, and binary entries inside `.mdz` archives.
 - **Git-aware diffs** - compare document Markdown or the whole archive against Git base.
-- **Merge conflict resolution** - resolve the conflicts a Git merge leaves in an `.mdz`, one card at a time, with the MDZip merge driver.
+- **Merge conflict resolution** - resolve the conflicts a Git merge leaves in an `.mdz` with the MDZip merge driver: a tree of the archive's files, and Incoming and Current side by side over the result, as in VS Code's merge editor.
 - **Archive extraction** - unpack an `.mdz` archive to a folder when you need loose files.
 - **Full save / Save As / Revert** - honors the standard VS Code document lifecycle.
 - **Template-based new documents** - create a fresh `.mdz` archive from built-in or custom templates using the Command Palette or folder context menu.
