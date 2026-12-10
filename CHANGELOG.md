@@ -1,6 +1,6 @@
 # Change Log
 
-## [Unreleased]
+## [1.7.3] - 2026-12-09
 
 ### Added
 - **Search in comparisons.** Ctrl+F (Cmd+F on a Mac) now works in the Compare Changes editor, the archive comparison and the merge-conflict panel. In the rendered view it opens VS Code's find box; in the source view it opens the editor's search panel for the side you're in, which finds text anywhere in it and can replace on the side you can edit.
