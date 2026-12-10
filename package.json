@@ -807,6 +807,16 @@
         }
       }
     ],
+    "views": {
+      "explorer": [
+        {
+          "id": "mdzip.contents",
+          "name": "MDZip Contents",
+          "icon": "$(mdzip-logo)",
+          "when": "mdzip.contentsActive"
+        }
+      ]
+    },
     "customEditors": [
       {
         "viewType": "mdzip.mdzEditor",
@@ -846,6 +856,18 @@
       {
         "command": "mdzip.openArchiveEntry",
         "title": "MDZip: Open File from Archive"
+      },
+      {
+        "command": "mdzip.contents.refresh",
+        "title": "Refresh",
+        "category": "MDZip Contents",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "mdzip.contents.openArchive",
+        "title": "Open in MDZip Editor",
+        "category": "MDZip Contents",
+        "icon": "$(mdzip-logo)"
       },
       {
         "command": "mdzip.newFile",
@@ -1031,6 +1053,14 @@
     "menus": {
       "commandPalette": [
         {
+          "command": "mdzip.contents.refresh",
+          "when": "mdzip.contentsActive"
+        },
+        {
+          "command": "mdzip.contents.openArchive",
+          "when": "mdzip.contentsActive"
+        },
+        {
           "command": "mdzip.newFile"
         },
         {
@@ -1171,6 +1201,18 @@
           "command": "mdzip.convertFolderToMdz",
           "when": "explorerResourceIsFolder",
           "group": "1_mdzip@17"
+        }
+      ],
+      "view/title": [
+        {
+          "command": "mdzip.contents.openArchive",
+          "when": "view == mdzip.contents",
+          "group": "navigation@1"
+        },
+        {
+          "command": "mdzip.contents.refresh",
+          "when": "view == mdzip.contents",
+          "group": "navigation@2"
         }
       ],
       "editor/title": [
@@ -1437,10 +1479,12 @@
     "compile:integration": "tsc -p tsconfig.integration.json",
     "watch": "esbuild src/extension.ts --bundle --outfile=dist/extension.js --external:vscode --alias:jsdom=./src/jsdomStub.js --format=cjs --platform=node --watch",
     "lint": "eslint src --ext ts",
-    "test": "npm run test:editor && npm run test:mcp && npm run test:document && npm run test:templates && npm run test:editor-provider && npm run test:stats && npm run test:linked-image && npm run test:git-blob && npm run test:merge-panel",
+    "test": "npm run test:editor && npm run test:mcp && npm run test:document && npm run test:templates && npm run test:editor-provider && npm run test:stats && npm run test:linked-image && npm run test:git-blob && npm run test:merge-panel && npm run test:contents-view",
     "test:integration": "npm run bundle && npm run compile:integration && node dist/integration/runTests.js",
     "bundle:test-merge-panel": "esbuild src/mdzMergePanel.ts --bundle --outfile=dist/test/mdzMergePanel.cjs --alias:vscode=./tests/vscode-mock.cjs --alias:jsdom=./src/jsdomStub.js --format=cjs --platform=node",
     "test:merge-panel": "npm run bundle:test-merge-panel && node --test tests/mdzMergePanel.test.cjs",
+    "bundle:test-contents-view": "esbuild src/mdzContentsView.ts --bundle --outfile=dist/test/mdzContentsView.cjs --alias:vscode=./tests/vscode-mock.cjs --alias:jsdom=./src/jsdomStub.js --format=cjs --platform=node",
+    "test:contents-view": "npm run bundle:test-contents-view && node --test tests/mdzContentsView.test.cjs",
     "test:mcp": "npm run bundle:mcp && npm run bundle:test-lm-tools && node --test tests/mcpServer.test.cjs",
     "sync:lm-tools": "node scripts/sync-lm-tools.mjs",
     "bundle:test-lm-tools": "esbuild src/mdzLanguageModelTools.ts --bundle --outfile=dist/test/mdzLanguageModelTools.cjs --alias:vscode=./tests/vscode-lm-mock.cjs --format=cjs --platform=node --loader:.wasm=binary"
