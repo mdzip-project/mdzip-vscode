@@ -32,11 +32,27 @@ function readOnlyFiles() {
   return (global.__vscodeMockReadOnlyFiles = global.__vscodeMockReadOnlyFiles ?? new Set());
 }
 
-class Uri {
-  constructor(scheme, path) {
+// Shared between the bundle's copy of this mock and the test's (see
+// TabInputCustom below), so `instanceof vscode.Uri` works across them.
+const Uri = (global.__vscodeMockUri = global.__vscodeMockUri ?? class Uri {
+  constructor(scheme, path, authority = '') {
     this.scheme = scheme;
+    this.authority = authority;
     this.path = path;
     this.fsPath = path;
+  }
+
+  static from({ scheme, authority = '', path = '' }) {
+    return new Uri(scheme, path, authority);
+  }
+
+  static joinPath(base, ...segments) {
+    const parts = [];
+    for (const part of [base.path, ...segments].join('/').split('/')) {
+      if (part === '..') parts.pop();
+      else if (part && part !== '.') parts.push(part);
+    }
+    return new Uri(base.scheme, `/${parts.join('/')}`, base.authority);
   }
 
   static file(p) {
@@ -50,13 +66,41 @@ class Uri {
   }
 
   toString() {
-    return `${this.scheme}://${this.path}`;
+    return `${this.scheme}://${this.authority}${this.path}`;
   }
 
   with(changes) {
-    return new Uri(this.scheme, changes.path ?? this.path);
+    return new Uri(this.scheme, changes.path ?? this.path, this.authority);
+  }
+});
+
+class Disposable {
+  constructor(callOnDispose) {
+    this._callOnDispose = callOnDispose;
+  }
+
+  dispose() {
+    this._callOnDispose?.();
   }
 }
+
+// --- tree views (used by the MDZip Contents view tests) ---
+class TreeItem {
+  constructor(label, collapsibleState = 0) {
+    this.label = label;
+    this.collapsibleState = collapsibleState;
+  }
+}
+
+class ThemeIcon {
+  constructor(id) {
+    this.id = id;
+  }
+}
+
+// Commands run by the code under test, as [command, ...args].
+global.__vscodeMockExecutedCommands = global.__vscodeMockExecutedCommands ?? [];
+global.__vscodeMockRegisteredCommands = global.__vscodeMockRegisteredCommands ?? new Map();
 
 class EventEmitter {
   constructor() {
@@ -130,9 +174,19 @@ const window = {
     global.__vscodeMockStatusBarItems.push(item);
     return item;
   },
+  // Tests set global.__vscodeMockAllTabs to the tabs open in any group (default: the active one).
+  createTreeView(id, options) {
+    const view = { id, options, title: undefined, description: undefined, message: undefined, dispose() {} };
+    (global.__vscodeMockTreeViews = global.__vscodeMockTreeViews ?? []).push(view);
+    return view;
+  },
   tabGroups: {
     get activeTabGroup() {
       return { activeTab: global.__vscodeMockActiveTab };
+    },
+    get all() {
+      const tabs = global.__vscodeMockAllTabs ?? (global.__vscodeMockActiveTab ? [global.__vscodeMockActiveTab] : []);
+      return [{ tabs }];
     },
     onDidChangeTabs(listener) {
       tabListeners.add(listener);
@@ -160,7 +214,23 @@ module.exports = {
   MarkdownString,
   TabInputCustom,
   StatusBarAlignment: { Left: 1, Right: 2 },
+  Disposable,
+  TreeItem,
+  TreeItemCollapsibleState: { None: 0, Collapsed: 1, Expanded: 2 },
+  ThemeIcon,
+  FileType: { Unknown: 0, File: 1, Directory: 2, SymbolicLink: 64 },
+  FileChangeType: { Changed: 1, Created: 2, Deleted: 3 },
   window,
+  commands: {
+    async executeCommand(command, ...args) {
+      global.__vscodeMockExecutedCommands.push([command, ...args]);
+      return global.__vscodeMockRegisteredCommands.get(command)?.(...args);
+    },
+    registerCommand(command, callback) {
+      global.__vscodeMockRegisteredCommands.set(command, callback);
+      return { dispose: () => global.__vscodeMockRegisteredCommands.delete(command) };
+    },
+  },
   FilePermission: { Readonly: 1 },
   workspace: {
     fs: {
@@ -204,9 +274,11 @@ module.exports = {
         pattern,
         change: [],
         create: [],
+        delete: [],
         disposed: false,
         onDidChange(cb) { watcher.change.push(cb); return { dispose() {} }; },
         onDidCreate(cb) { watcher.create.push(cb); return { dispose() {} }; },
+        onDidDelete(cb) { watcher.delete.push(cb); return { dispose() {} }; },
         dispose() { watcher.disposed = true; },
       };
       global.__vscodeMockWatchers.push(watcher);

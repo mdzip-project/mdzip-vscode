@@ -11,6 +11,7 @@ Visual Studio Code extension to edit MDZip (`.mdz`) files — Markdown plus its 
 - **Image paste support** - pasted images are added to the archive and inserted into Markdown automatically.
 - **Document title editing** - set the package title from the toolbar.
 - **Archive contents browser** - browse Markdown, text, image, and binary entries inside `.mdz` archives.
+- **MDZip Contents view** - an Explorer sidebar view listing the files inside the active `.mdz`; click one to open it in whichever VS Code editor handles its type.
 - **Git-aware diffs** - compare document Markdown or the whole archive against Git base.
 - **Merge conflict resolution** - resolve the conflicts a Git merge leaves in an `.mdz` with the MDZip merge driver: a tree of the archive's files, and Incoming and Current side by side over the result, as in VS Code's merge editor.
 - **Archive extraction** - unpack an `.mdz` archive to a folder when you need loose files.
@@ -104,6 +105,8 @@ Right-click a file in the MDZip editor's file tree and choose **Open in VS Code 
 - a `.pdf` in a PDF viewer extension, such as [vscode-pdf](https://marketplace.visualstudio.com/items?itemName=tomoki1207.pdf);
 - the document's Markdown (`.md`) in the text editor, or in another Markdown editor extension you've installed: right-click the tab and choose **Reopen Editor With...**, or make it the default for `*.md` with the `workbench.editorAssociations` setting;
 - a `.json`, `.csv` or `.svg` in the text editor, and images in the image preview.
+
+The **MDZip Contents** view in the Explorer sidebar does the same with one click: while an `.mdz` is open in the MDZip editor, or one of its files is open in another editor, it lists the archive's files (the main document first) and opens the one you click. It follows the active tab and refreshes when the archive changes on disk.
 
 The tab is titled with the file's name, and the breadcrumb shows the archive and the folders inside it. Saving writes that one file back into the archive and leaves everything else in it unchanged; an MDZip editor open on the same archive reloads to show the change.
 

@@ -1,5 +1,6 @@
 import * as vscode from 'vscode';
 import { registerArchiveEntryFileSystem } from './archiveEntryFs';
+import { registerContentsView } from './mdzContentsView';
 import * as path from 'path';
 import * as os from 'os';
 import { promises as fs } from 'fs';
@@ -720,6 +721,8 @@ export function activate(context: vscode.ExtensionContext): MdzipTestApi {
 
   // Files inside an archive, opened in any VS Code editor (draw.io, PDF, text, ...).
   registerArchiveEntryFileSystem(context);
+  // The MDZip Contents view in the Explorer: the active archive's files, opened through that file system.
+  registerContentsView(context);
 
   // Register FileSystemProvider for virtual markdown URIs
   class MdzMarkdownFsProvider implements vscode.FileSystemProvider {
