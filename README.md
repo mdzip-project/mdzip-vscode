@@ -24,7 +24,7 @@ Visual Studio Code extension to edit MDZip (`.mdz`) files — Markdown plus its 
 ## Requirements
 
 - VS Code 1.95 or later.
-- Editors built on VS Code (VSCodium, Cursor, Windsurf and similar) can install it from [Open VSX](https://open-vsx.org/extension/mdzip-project/mdzip-vscode). They need to be based on VS Code 1.95 or later too.
+- Editors built on VS Code (VSCodium, Cursor, Devin Desktop and similar) can install it from [Open VSX](https://open-vsx.org/extension/mdzip-project/mdzip-vscode). They need to be based on VS Code 1.95 or later too.
 - The built-in MCP server is set up automatically in VS Code 1.101 or later, and its tools appear in VS Code's chat where that supports language model tools. Elsewhere, set it up with the MDZip MCP commands, or point your editor's MCP settings at it (**MDZip: Copy MCP Server Config Snippet**).
 
 ## Usage
@@ -223,7 +223,10 @@ The tools are developed in [mdzip-mcp](https://github.com/mdzip-project/mdzip-mc
 - `MDZip: Enable User MCP Server` opens your user MCP configuration when possible and adds the MDZip server entry.
 - `MDZip: Enable Codex MCP Server` adds the MDZip MCP server to Codex's `config.toml` (user or workspace).
 - `MDZip: Enable GitHub Copilot App / CLI MCP Server` adds the server to `~/.copilot/mcp-config.json` (or `$COPILOT_HOME/mcp-config.json`), which the GitHub Copilot desktop app and Copilot CLI both read. It asks before replacing a different MDZip entry that's already there.
-- `MDZip: Copy MCP Server Config Snippet` copies a manual config snippet for VS Code's `mcp.json` (workspace, user, or remote). It uses VS Code's `servers` key, so other apps don't read it; use the Copilot or Claude Code commands for those.
+- `MDZip: Enable Cursor MCP Server` adds the server to `~/.cursor/mcp.json` or the project's `.cursor/mcp.json`.
+- `MDZip: Enable Devin Desktop (Windsurf) MCP Server` adds the server to Devin Desktop's `mcp_config.json`.
+- `MDZip: Copy MCP Server Config Snippet` copies a manual config snippet for VS Code's `mcp.json` (workspace, user, or remote). It uses VS Code's `servers` key, so other apps don't read it.
+- `MDZip: Copy MCP Server Config Snippet (mcpServers Format)` copies the standalone server entry under `mcpServers`, the format Cursor, Devin Desktop, Claude Desktop and most other apps use.
 - `MDZip: Enable Workspace Agent Instructions` writes `.github/copilot-instructions.md` guidance so agents prefer `mdz_review_document` for `.mdz` reviews.
 
 ### GitHub Copilot desktop app
@@ -244,9 +247,18 @@ The GitHub Copilot app doesn't read VS Code's `mcp.json`. It uses the Copilot CL
 
 It needs Node.js 20 or later (`node` and `npx` on your PATH).
 
+### Cursor and Devin Desktop (formerly Windsurf)
+
+These editors install the extension from Open VSX, but their agents don't read VS Code's `mcp.json`.
+
+- **Cursor:** the extension registers its server through Cursor's MCP extension API, so it shows in Cursor's MCP settings without any setup. To use it from the Cursor CLI or other agents too, run **MDZip: Enable Cursor MCP Server**. It writes the standalone server to `~/.cursor/mcp.json` (every project) or `.cursor/mcp.json` (this project). If Cursor then lists MDZip twice, turn one off.
+- **Devin Desktop:** run **MDZip: Enable Devin Desktop (Windsurf) MCP Server**. It writes the standalone server to `~/.config/devin/mcp_config.json` (on Windows, `%APPDATA%\devin\mcp_config.json`), and to `~/.codeium/windsurf/mcp_config.json` too if that folder exists, for Windsurf builds from before the rename. Then refresh the list under **Customize > MCPs**.
+
+In either editor, the first-run MCP prompt lists that editor's command first.
+
 ### Other apps
 
-Apps outside VS Code use the standalone [MDZip MCP server](https://mdzip.org/mcp), `@mdzip/mcp-server` on npm, which they run with `npx -y @mdzip/mcp-server`. It's the same server the extension bundles, and it doesn't need the extension installed. The Codex, Claude Code and GitHub Copilot commands above write that entry, and on Windows they run `npx` through `cmd /c`. The VS Code commands (workspace and user `mcp.json`) keep using the copy bundled in the extension. For Claude Desktop, Gemini CLI and other clients, see [mdzip.org/mcp](https://mdzip.org/mcp).
+Apps outside VS Code use the standalone [MDZip MCP server](https://mdzip.org/mcp), `@mdzip/mcp-server` on npm, which they run with `npx -y @mdzip/mcp-server`. It's the same server the extension bundles, and it doesn't need the extension installed. The Codex, Claude Code, GitHub Copilot, Cursor and Devin Desktop commands above write that entry, and on Windows they run `npx` through `cmd /c`. The VS Code commands (workspace and user `mcp.json`) keep using the copy bundled in the extension. For Claude Desktop, Gemini CLI and other clients, use **Copy MCP Server Config Snippet (mcpServers Format)** or see [mdzip.org/mcp](https://mdzip.org/mcp).
 
 ## Architecture
 

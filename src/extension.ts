@@ -15,6 +15,17 @@ import { MdCompareEditorProvider } from './mdCompareEditor';
 import { MdzMergePanel, mergeAgain, registerConflictPrompt, setUpMergeDriver } from './mdzMergePanel';
 import { initLogging, logInfo, logError } from './mdzLog';
 import { standaloneMcpServerConfig } from './standaloneMcpServer';
+import {
+  buildCursorExtensionServerConfig,
+  buildCursorMcpServerEntry,
+  buildMcpServersSnippet,
+  buildDevinMcpServerEntry,
+  detectEditor,
+  getCursorUserMcpConfigPath,
+  getCursorWorkspaceMcpConfigPath,
+  getDevinMcpConfigPath,
+  getLegacyWindsurfMcpConfigPath,
+} from './editorMcpConfig';
 import { registerMdzLanguageModelTools } from './mdzLanguageModelTools';
 import {
   buildCopilotMcpConfigSnippet,
@@ -312,7 +323,7 @@ export function activate(context: vscode.ExtensionContext): MdzipTestApi {
   };
 
   // VS Code's AI features (MCP server definitions, language model tools) may be
-  // missing or incomplete in editors built on VS Code (Cursor, Windsurf, older
+  // missing or incomplete in editors built on VS Code (Cursor, Devin Desktop, older
   // VSCodium) or in older VS Code. Each is registered only if present, and a
   // failure is logged rather than stopping activation: everything registered
   // after this point (commands, the MCP setup flows) must still work there.
@@ -348,6 +359,34 @@ export function activate(context: vscode.ExtensionContext): MdzipTestApi {
     }
   } else {
     logInfo(`${vscode.env.appName} has no MCP server definition API; the bundled MCP server can still be set up with the MDZip MCP commands.`);
+  }
+
+  // Cursor doesn't read VS Code's MCP server definitions; it has its own extension API (#19).
+  // The bundled server runs on the editor's own Node (ELECTRON_RUN_AS_NODE), so it needs no
+  // Node install, and it's registered again on every start, so extension updates don't break it.
+  type CursorMcp = {
+    registerServer?: (config: ReturnType<typeof buildCursorExtensionServerConfig>) => void;
+    unregisterServer?: (name: string) => void;
+  };
+  const cursorMcp = (vscode as unknown as { cursor?: { mcp?: CursorMcp } }).cursor?.mcp;
+  if (typeof cursorMcp?.registerServer === 'function') {
+    try {
+      cursorMcp.registerServer(
+        buildCursorExtensionServerConfig(BUNDLED_MCP_SERVER_KEY, process.execPath, [bundledServerPath], { ELECTRON_RUN_AS_NODE: '1' })
+      );
+      context.subscriptions.push({
+        dispose() {
+          try {
+            cursorMcp.unregisterServer?.(BUNDLED_MCP_SERVER_KEY);
+          } catch {
+            // The editor is shutting down; nothing to clean up.
+          }
+        },
+      });
+      logInfo(`Registered the bundled MCP server with ${vscode.env.appName}'s MCP extension API`);
+    } catch (error) {
+      logError(`Could not register the MCP server with ${vscode.env.appName}`, error);
+    }
   }
 
   // Native VS Code Language Model Tools — for in-editor chat participants (Copilot Chat and
@@ -1124,6 +1163,88 @@ export function activate(context: vscode.ExtensionContext): MdzipTestApi {
     })
   );
 
+  // Cursor: ~/.cursor/mcp.json or .cursor/mcp.json (#19).
+  context.subscriptions.push(
+    vscode.commands.registerCommand('mdzip.enableCursorMcp', async () => {
+      const workspaceFolder = vscode.workspace.workspaceFolders?.[0];
+      const items = [
+        { label: 'User Config', description: '~/.cursor/mcp.json — every project', path: getCursorUserMcpConfigPath(os.homedir()) },
+        ...(workspaceFolder?.uri.scheme === 'file'
+          ? [{ label: 'Workspace Config', description: '.cursor/mcp.json — this project only', path: getCursorWorkspaceMcpConfigPath(workspaceFolder.uri.fsPath) }]
+          : []),
+      ];
+      const target = await vscode.window.showQuickPick(items, {
+        title: 'Enable MDZip MCP Server for Cursor',
+        placeHolder: 'Choose where to write Cursor MCP configuration',
+      });
+      if (!target) {
+        return;
+      }
+      if (!(await confirmNodeForNpx('Cursor'))) {
+        return;
+      }
+
+      const entry = buildCursorMcpServerEntry(standaloneMcpServerConfig());
+      const written = await writeMcpServersEntry(vscode.Uri.file(target.path), entry, { askBeforeReplace: true, openAfterWrite: true });
+      if (!written) {
+        return;
+      }
+      const registered = detectEditor(vscode.env.appName) === 'cursor' && typeof (vscode as unknown as { cursor?: { mcp?: unknown } }).cursor?.mcp === 'object';
+      vscode.window.showInformationMessage(
+        registered
+          ? `Added the MDZip MCP server to ${target.path}, for Cursor's CLI and agents outside this window. Cursor's editor already lists the server this extension registers, so it may show MDZip twice; turn one off under MCP settings if it does.`
+          : `Added the MDZip MCP server to ${target.path}. Turn it on under Cursor's MCP settings if it isn't already, or restart Cursor.`
+      );
+      await context.globalState.update('mdzip.aiToolMcpSetupPrompt.state.v1', 'enabled');
+    })
+  );
+
+  // Devin Desktop (formerly Windsurf): ~/.config/devin/mcp_config.json (%APPDATA%\devin on
+  // Windows), plus ~/.codeium/windsurf/mcp_config.json when that folder exists, for Windsurf
+  // builds from before the rename (#19).
+  context.subscriptions.push(
+    vscode.commands.registerCommand('mdzip.enableDevinDesktopMcp', async () => {
+      if (!(await confirmNodeForNpx('Devin Desktop'))) {
+        return;
+      }
+      const entry = buildDevinMcpServerEntry(standaloneMcpServerConfig());
+      const devinUri = vscode.Uri.file(getDevinMcpConfigPath(process.env, process.platform, os.homedir()));
+      const legacyUri = vscode.Uri.file(getLegacyWindsurfMcpConfigPath(os.homedir(), vscode.env.appName));
+      const targets = [devinUri];
+      try {
+        await fs.access(path.dirname(legacyUri.fsPath));
+        targets.push(legacyUri);
+      } catch {
+        // No Windsurf config folder from before the rename; the Devin Desktop file is enough.
+      }
+
+      const written: string[] = [];
+      for (const uri of targets) {
+        if (await writeMcpServersEntry(uri, entry, { askBeforeReplace: true, openAfterWrite: uri === devinUri })) {
+          written.push(uri.fsPath);
+        }
+      }
+      if (written.length === 0) {
+        return;
+      }
+      vscode.window.showInformationMessage(
+        `Added the MDZip MCP server to ${written.join(' and ')}. In Devin Desktop, refresh the MCP server list (Customize > MCPs) or restart it.`
+      );
+      await context.globalState.update('mdzip.aiToolMcpSetupPrompt.state.v1', 'enabled');
+    })
+  );
+
+  context.subscriptions.push(
+    vscode.commands.registerCommand('mdzip.copyEditorMcpConfigSnippet', async () => {
+      await vscode.env.clipboard.writeText(
+        buildMcpServersSnippet(BUNDLED_MCP_SERVER_KEY, buildDevinMcpServerEntry(standaloneMcpServerConfig()))
+      );
+      vscode.window.showInformationMessage(
+        'Copied the MDZip MCP server config snippet (mcpServers format, for Cursor, Devin Desktop and most other apps) to the clipboard.'
+      );
+    })
+  );
+
   context.subscriptions.push(
     vscode.commands.registerCommand('mdzip.compareWithGitBase', async (resource?: unknown) => {
       logInfo('compareWithGitBase command invoked');
@@ -1541,8 +1662,17 @@ async function maybePromptAiToolMcpSetup(context: vscode.ExtensionContext): Prom
     return;
   }
 
+  const editorItems = [
+    { label: 'Cursor', description: 'Write ~/.cursor/mcp.json or .cursor/mcp.json', editor: 'cursor' },
+    { label: 'Devin Desktop (formerly Windsurf)', description: 'Write Devin Desktop\'s mcp_config.json', editor: 'devin' },
+  ];
+  // In Cursor or Devin Desktop, its own entry goes first; elsewhere they go last.
+  const currentEditor = detectEditor(vscode.env.appName);
+  const firstItems = editorItems.filter(item => item.editor === currentEditor);
+  const lastItems = editorItems.filter(item => item.editor !== currentEditor);
   const target = await vscode.window.showQuickPick(
     [
+      ...firstItems,
       {
         label: 'Codex',
         description: 'Write ~/.codex/config.toml or workspace .codex/config.toml',
@@ -1559,6 +1689,7 @@ async function maybePromptAiToolMcpSetup(context: vscode.ExtensionContext): Prom
         label: 'VS Code / Copilot',
         description: 'Use VS Code MCP server status or mcp.json setup',
       },
+      ...lastItems,
     ],
     {
       title: 'Enable MDZip MCP Server',
@@ -1572,6 +1703,11 @@ async function maybePromptAiToolMcpSetup(context: vscode.ExtensionContext): Prom
 
   if (target.label === 'Codex') {
     await vscode.commands.executeCommand('mdzip.enableCodexMcp');
+    return;
+  }
+
+  if ('editor' in target) {
+    await vscode.commands.executeCommand(target.editor === 'cursor' ? 'mdzip.enableCursorMcp' : 'mdzip.enableDevinDesktopMcp');
     return;
   }
 
@@ -1949,6 +2085,64 @@ function buildMcpLauncherScript(): string {
     '});',
     '',
   ].join('\n');
+}
+
+/** Warns when `node` isn't on PATH, since the standalone server runs with npx. False to stop. */
+async function confirmNodeForNpx(appLabel: string): Promise<boolean> {
+  if (await canUseNodeCommand()) {
+    return true;
+  }
+  const choice = await vscode.window.showWarningMessage(
+    `${appLabel} will need Node.js ("node" and "npx" on PATH) to run the MDZip MCP server with npx.`,
+    'Continue',
+    'Cancel'
+  );
+  return choice === 'Continue';
+}
+
+/**
+ * Adds the MDZip entry under `mcpServers` in a JSON config file, keeping everything else. Asks
+ * before replacing a different MDZip entry. If the file can't be parsed, copies the snippet to
+ * the clipboard instead. Returns true when the file holds the entry afterwards.
+ */
+async function writeMcpServersEntry(
+  configUri: vscode.Uri,
+  entry: object,
+  options: { askBeforeReplace: boolean; openAfterWrite: boolean }
+): Promise<boolean> {
+  const existingText = (await readTextFile(configUri)) ?? '';
+  let result: ReturnType<typeof upsertCopilotMcpServerConfig>;
+  try {
+    result = upsertCopilotMcpServerConfig(existingText, BUNDLED_MCP_SERVER_KEY, LEGACY_BUNDLED_MCP_SERVER_KEY, entry);
+  } catch (error) {
+    logError(`Could not update ${configUri.fsPath}`, error);
+    await vscode.env.clipboard.writeText(buildMcpServersSnippet(BUNDLED_MCP_SERVER_KEY, entry));
+    vscode.window.showWarningMessage(
+      `Could not update ${configUri.fsPath} automatically (it may be malformed). Copied the MDZip MCP server config snippet to the clipboard instead — merge it into the "mcpServers" key by hand.`
+    );
+    return false;
+  }
+
+  if (options.askBeforeReplace && !result.unchanged && result.previous !== undefined) {
+    const replace = await vscode.window.showWarningMessage(
+      `${configUri.fsPath} already has a different MDZip MCP server entry. Replace it with the standalone MDZip MCP server (npx -y @mdzip/mcp-server)?`,
+      { modal: true },
+      'Replace'
+    );
+    if (replace !== 'Replace') {
+      return false;
+    }
+  }
+
+  if (!result.unchanged) {
+    await vscode.workspace.fs.createDirectory(parentUri(configUri));
+    await vscode.workspace.fs.writeFile(configUri, new TextEncoder().encode(result.text));
+  }
+  if (options.openAfterWrite) {
+    const document = await vscode.workspace.openTextDocument(configUri);
+    await vscode.window.showTextDocument(document);
+  }
+  return true;
 }
 
 async function readTextFile(uri: vscode.Uri): Promise<string | undefined> {

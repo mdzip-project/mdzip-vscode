@@ -52,7 +52,8 @@ export interface CopilotMcpUpsertResult {
 }
 
 /**
- * Adds or replaces the server entry in a Copilot `mcp-config.json`, keeping every other
+ * Adds or replaces the server entry in a Copilot `mcp-config.json` (or any other config with
+ * a top-level `mcpServers` object, such as Cursor's and Windsurf's), keeping every other
  * server and top-level key. `existingText` empty or whitespace means a new file. Throws if
  * the existing text isn't a JSON object, so the caller never overwrites a file it can't read.
  */
@@ -60,20 +61,20 @@ export function upsertCopilotMcpServerConfig(
   existingText: string,
   serverKey: string,
   legacyKey: string | undefined,
-  entry: CopilotMcpServerEntry
+  entry: object
 ): CopilotMcpUpsertResult {
   let config: Record<string, unknown> = {};
   if (existingText.trim()) {
     const parsed: unknown = JSON.parse(existingText.replace(/^﻿/, ''));
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-      throw new Error('mcp-config.json is not a JSON object.');
+      throw new Error('The MCP config file is not a JSON object.');
     }
     config = parsed as Record<string, unknown>;
   }
 
   const existingServers = config.mcpServers;
   if (existingServers !== undefined && (!existingServers || typeof existingServers !== 'object' || Array.isArray(existingServers))) {
-    throw new Error('"mcpServers" in mcp-config.json is not an object.');
+    throw new Error('"mcpServers" in the MCP config file is not an object.');
   }
   const servers = (existingServers ?? {}) as Record<string, unknown>;
 
