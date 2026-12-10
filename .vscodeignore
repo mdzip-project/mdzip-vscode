@@ -28,3 +28,5 @@ dist/**
 !dist/extension.js
 !dist/mdz-mcp-server.js
 !dist/mdz-mcp-server-THIRD_PARTY_NOTICES.md
+.claude/**
+scripts/**
