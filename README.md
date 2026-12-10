@@ -160,6 +160,8 @@ Open **Settings** and search for `mdzip`, or add these to `settings.json`:
 - `MDZip: Enable Workspace MCP Server`
 - `MDZip: Enable User MCP Server`
 - `MDZip: Enable Codex MCP Server`
+- `MDZip: Enable GitHub Copilot App / CLI MCP Server`
+- `MDZip: Copy GitHub Copilot App / CLI MCP Server Config Snippet`
 - `MDZip: Open Getting Started`
 - `MDZip: Open MCP Server Status`
 - `MDZip: Open Extension Help`
@@ -207,8 +209,40 @@ The tools are developed in [mdzip-mcp](https://github.com/mdzip-project/mdzip-mc
 - `MDZip: Enable Workspace MCP Server` writes or updates `.vscode/mcp.json` for the current workspace.
 - `MDZip: Enable User MCP Server` opens your user MCP configuration when possible and adds the MDZip server entry.
 - `MDZip: Enable Codex MCP Server` writes the bundled server entry for Codex-supported MCP config flows.
-- `MDZip: Copy MCP Server Config Snippet` copies a manual config snippet for workspace, user, or remote MCP configuration.
+- `MDZip: Enable GitHub Copilot App / CLI MCP Server` adds the server to `~/.copilot/mcp-config.json` (or `$COPILOT_HOME/mcp-config.json`), which the GitHub Copilot desktop app and Copilot CLI both read. It asks before replacing an MDZip entry that's already there.
+- `MDZip: Copy MCP Server Config Snippet` copies a manual config snippet for VS Code's `mcp.json` (workspace, user, or remote). It uses VS Code's `servers` key, so other apps don't read it; use the Copilot or Claude Code commands for those.
 - `MDZip: Enable Workspace Agent Instructions` writes `.github/copilot-instructions.md` guidance so agents prefer `mdz_review_document` for `.mdz` reviews.
+
+### GitHub Copilot desktop app
+
+The GitHub Copilot app doesn't read VS Code's `mcp.json`. It uses the Copilot CLI's MCP config, `~/.copilot/mcp-config.json` (on Windows, `%USERPROFILE%\.copilot\mcp-config.json`), where servers go under `mcpServers`. To set it up:
+
+1. Run **MDZip: Enable GitHub Copilot App / CLI MCP Server**. It writes an entry like this one, pointing at a small launcher that finds the installed extension, so it keeps working when the extension updates:
+
+   ```json
+   {
+     "mcpServers": {
+       "MDZip": {
+         "type": "local",
+         "command": "node",
+         "args": ["C:\\Users\\you\\AppData\\Roaming\\Code\\User\\globalStorage\\mdzip-project.mdzip-vscode\\mdzip-mcp-launcher.cjs"],
+         "tools": ["*"]
+       }
+     }
+   }
+   ```
+
+2. Restart the Copilot app. The server shows under **Customize > MCP > Installed**.
+
+`node` has to be on your PATH. If you'd rather not depend on the extension, use the standalone server instead ([mdzip.org/mcp](https://mdzip.org/mcp)); on Windows, run `npx` through `cmd`:
+
+```json
+{
+  "mcpServers": {
+    "MDZip": { "type": "local", "command": "cmd", "args": ["/c", "npx", "-y", "@mdzip/mcp-server"], "tools": ["*"] }
+  }
+}
+```
 
 ## Architecture
 
