@@ -14,6 +14,7 @@ import { getGitRepoInfo, isMarkdownUri, openMarkdownGitDiff } from './mdGitDiff'
 import { MdCompareEditorProvider } from './mdCompareEditor';
 import { MdzMergePanel, mergeAgain, registerConflictPrompt, setUpMergeDriver } from './mdzMergePanel';
 import { initLogging, logInfo, logError } from './mdzLog';
+import { standaloneMcpServerConfig } from './standaloneMcpServer';
 import { registerMdzLanguageModelTools } from './mdzLanguageModelTools';
 import {
   buildCopilotMcpConfigSnippet,
@@ -888,7 +889,7 @@ export function activate(context: vscode.ExtensionContext): MdzipTestApi {
 
   context.subscriptions.push(
     vscode.commands.registerCommand('mdzip.enableCodexMcp', async () => {
-      const launcherConfig = await getGlobalLauncherMcpServerConfig(context);
+      const serverConfig = standaloneMcpServerConfig();
       const target = await vscode.window.showQuickPick(
         [
           {
@@ -912,7 +913,7 @@ export function activate(context: vscode.ExtensionContext): MdzipTestApi {
 
       if (!(await canUseNodeCommand())) {
         const choice = await vscode.window.showWarningMessage(
-          'Codex will need "node" on PATH to start the bundled MDZip MCP server.',
+          'Codex will need Node.js ("node" and "npx" on PATH) to run the MDZip MCP server with npx.',
           'Continue',
           'Cancel'
         );
@@ -936,7 +937,7 @@ export function activate(context: vscode.ExtensionContext): MdzipTestApi {
         // Missing config is expected on first run.
       }
 
-      const nextText = upsertCodexMcpServerConfig(existingText, BUNDLED_MCP_SERVER_KEY, launcherConfig);
+      const nextText = upsertCodexMcpServerConfig(existingText, BUNDLED_MCP_SERVER_KEY, serverConfig);
       await vscode.workspace.fs.createDirectory(parentUri(configUri));
       await vscode.workspace.fs.writeFile(configUri, new TextEncoder().encode(nextText));
 
@@ -961,7 +962,7 @@ export function activate(context: vscode.ExtensionContext): MdzipTestApi {
         return;
       }
 
-      const launcherConfig = await getGlobalLauncherMcpServerConfig(context);
+      const serverConfig = standaloneMcpServerConfig();
 
       let config: { mcpServers?: Record<string, unknown> } = {};
       try {
@@ -976,7 +977,7 @@ export function activate(context: vscode.ExtensionContext): MdzipTestApi {
       if (!config.mcpServers || typeof config.mcpServers !== 'object') {
         config.mcpServers = {};
       }
-      upsertBundledMcpServer(config.mcpServers, launcherConfig);
+      upsertBundledMcpServer(config.mcpServers, serverConfig);
 
       await vscode.workspace.fs.writeFile(
         configUri,
@@ -1007,14 +1008,14 @@ export function activate(context: vscode.ExtensionContext): MdzipTestApi {
         return;
       }
 
-      const launcherConfig = await getGlobalLauncherMcpServerConfig(context);
+      const serverConfig = standaloneMcpServerConfig();
 
       try {
         const config: { mcpServers?: Record<string, unknown> } = JSON.parse(existingText);
         if (!config.mcpServers || typeof config.mcpServers !== 'object') {
           config.mcpServers = {};
         }
-        upsertBundledMcpServer(config.mcpServers, launcherConfig);
+        upsertBundledMcpServer(config.mcpServers, serverConfig);
 
         await vscode.workspace.fs.writeFile(
           configUri,
@@ -1028,7 +1029,7 @@ export function activate(context: vscode.ExtensionContext): MdzipTestApi {
       } catch (error) {
         logError('Failed to update ~/.claude.json directly', error);
         await vscode.env.clipboard.writeText(
-          JSON.stringify({ mcpServers: { [BUNDLED_MCP_SERVER_KEY]: launcherConfig } }, null, 2)
+          JSON.stringify({ mcpServers: { [BUNDLED_MCP_SERVER_KEY]: serverConfig } }, null, 2)
         );
         vscode.window.showWarningMessage(
           'Could not update ~/.claude.json automatically (it may be malformed). Copied the MDZip MCP server config snippet to the clipboard instead — merge it into the "mcpServers" key by hand.'
@@ -1039,11 +1040,11 @@ export function activate(context: vscode.ExtensionContext): MdzipTestApi {
 
   context.subscriptions.push(
     vscode.commands.registerCommand('mdzip.copyClaudeMcpConfigSnippet', async () => {
-      const launcherConfig = await getGlobalLauncherMcpServerConfig(context);
+      const serverConfig = standaloneMcpServerConfig();
       const snippet = JSON.stringify(
         {
           mcpServers: {
-            [BUNDLED_MCP_SERVER_KEY]: launcherConfig,
+            [BUNDLED_MCP_SERVER_KEY]: serverConfig,
           },
         },
         null,
@@ -1060,7 +1061,7 @@ export function activate(context: vscode.ExtensionContext): MdzipTestApi {
     vscode.commands.registerCommand('mdzip.enableCopilotMcp', async () => {
       if (!(await canUseNodeCommand())) {
         const choice = await vscode.window.showWarningMessage(
-          'The GitHub Copilot app will need "node" on PATH to start the bundled MDZip MCP server.',
+          'The GitHub Copilot app will need Node.js ("node" and "npx" on PATH) to run the MDZip MCP server with npx.',
           'Continue',
           'Cancel'
         );
@@ -1069,8 +1070,8 @@ export function activate(context: vscode.ExtensionContext): MdzipTestApi {
         }
       }
 
-      const launcherConfig = await getGlobalLauncherMcpServerConfig(context);
-      const entry = buildCopilotMcpServerEntry(launcherConfig);
+      const serverConfig = standaloneMcpServerConfig();
+      const entry = buildCopilotMcpServerEntry(serverConfig);
       const configUri = vscode.Uri.file(getCopilotMcpConfigPath(process.env, os.homedir()));
       const existingText = (await readTextFile(configUri)) ?? '';
 
@@ -1088,7 +1089,7 @@ export function activate(context: vscode.ExtensionContext): MdzipTestApi {
 
       if (!result.unchanged && result.previous !== undefined) {
         const replace = await vscode.window.showWarningMessage(
-          `${configUri.fsPath} already has an MDZip MCP server entry. Replace it with the server bundled in this extension?`,
+          `${configUri.fsPath} already has a different MDZip MCP server entry. Replace it with the standalone MDZip MCP server (npx -y @mdzip/mcp-server)?`,
           { modal: true },
           'Replace'
         );
@@ -1113,9 +1114,9 @@ export function activate(context: vscode.ExtensionContext): MdzipTestApi {
 
   context.subscriptions.push(
     vscode.commands.registerCommand('mdzip.copyCopilotMcpConfigSnippet', async () => {
-      const launcherConfig = await getGlobalLauncherMcpServerConfig(context);
+      const serverConfig = standaloneMcpServerConfig();
       await vscode.env.clipboard.writeText(
-        buildCopilotMcpConfigSnippet(BUNDLED_MCP_SERVER_KEY, buildCopilotMcpServerEntry(launcherConfig))
+        buildCopilotMcpConfigSnippet(BUNDLED_MCP_SERVER_KEY, buildCopilotMcpServerEntry(serverConfig))
       );
       vscode.window.showInformationMessage(
         'Copied MDZip MCP server config snippet (GitHub Copilot app / CLI mcp-config.json format) to clipboard.'
@@ -1794,15 +1795,15 @@ async function maybeRepairClaudeMcpConfig(context: vscode.ExtensionContext): Pro
     // Falls through — the referenced version's dist/ is gone, repair it below.
   }
 
-  const launcherConfig = await getGlobalLauncherMcpServerConfig(context);
+  const serverConfig = standaloneMcpServerConfig();
   if (!config.mcpServers || typeof config.mcpServers !== 'object') {
     config.mcpServers = {};
   }
-  upsertBundledMcpServer(config.mcpServers, launcherConfig);
+  upsertBundledMcpServer(config.mcpServers, serverConfig);
   await vscode.workspace.fs.writeFile(configUri, new TextEncoder().encode(`${JSON.stringify(config, null, 2)}\n`));
   logInfo('Repaired stale version-pinned MDZip entry in .mcp.json', entryPath);
   vscode.window.showInformationMessage(
-    'Repaired the MDZip MCP server entry in .mcp.json — it pointed at a since-removed extension version, now uses a version-independent launcher.'
+    'Repaired the MDZip MCP server entry in .mcp.json — it pointed at a since-removed extension version, and now runs the standalone server with npx (@mdzip/mcp-server).'
   );
 }
 

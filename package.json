@@ -816,10 +816,10 @@
     "views": {
       "explorer": [
         {
-          "id": "mdzip.contents",
-          "name": "MDZip Contents",
-          "icon": "$(mdzip-logo)",
-          "when": "mdzip.contentsActive"
+          "id": "mdzip.archiveSearchResults",
+          "name": "MDZip Search",
+          "icon": "$(search)",
+          "when": "mdzip.archiveSearch.visible"
         }
       ]
     },
@@ -1301,14 +1301,24 @@
       ],
       "view/title": [
         {
-          "command": "mdzip.contents.openArchive",
-          "when": "view == mdzip.contents",
+          "command": "mdzip.searchArchives",
+          "when": "view == mdzip.archiveSearchResults",
           "group": "navigation@1"
         },
         {
-          "command": "mdzip.contents.refresh",
-          "when": "view == mdzip.contents",
+          "command": "mdzip.refreshArchiveSearch",
+          "when": "view == mdzip.archiveSearchResults && !mdzip.archiveSearch.running",
           "group": "navigation@2"
+        },
+        {
+          "command": "mdzip.cancelArchiveSearch",
+          "when": "view == mdzip.archiveSearchResults && mdzip.archiveSearch.running",
+          "group": "navigation@2"
+        },
+        {
+          "command": "mdzip.clearArchiveSearch",
+          "when": "view == mdzip.archiveSearchResults",
+          "group": "navigation@3"
         }
       ],
       "editor/title": [
@@ -1478,28 +1488,6 @@
           "group": "3_mdzip@3"
         }
       ],
-      "view/title": [
-        {
-          "command": "mdzip.searchArchives",
-          "when": "view == mdzip.archiveSearchResults",
-          "group": "navigation@1"
-        },
-        {
-          "command": "mdzip.refreshArchiveSearch",
-          "when": "view == mdzip.archiveSearchResults && !mdzip.archiveSearch.running",
-          "group": "navigation@2"
-        },
-        {
-          "command": "mdzip.cancelArchiveSearch",
-          "when": "view == mdzip.archiveSearchResults && mdzip.archiveSearch.running",
-          "group": "navigation@2"
-        },
-        {
-          "command": "mdzip.clearArchiveSearch",
-          "when": "view == mdzip.archiveSearchResults",
-          "group": "navigation@3"
-        }
-      ],
       "view/item/context": [
         {
           "command": "mdzip.openArchiveSearchResultAsText",
@@ -1598,17 +1586,7 @@
           }
         ]
       }
-    ],
-    "views": {
-      "explorer": [
-        {
-          "id": "mdzip.archiveSearchResults",
-          "name": "MDZip Search",
-          "icon": "$(search)",
-          "when": "mdzip.archiveSearch.visible"
-        }
-      ]
-    }
+    ]
   },
   "scripts": {
     "vscode:prepublish": "npm run bundle",
@@ -1639,7 +1617,7 @@
     "compile:integration": "tsc -p tsconfig.integration.json",
     "watch": "esbuild src/extension.ts --bundle --outfile=dist/extension.js --external:vscode --alias:jsdom=./src/jsdomStub.js --format=cjs --platform=node --watch",
     "lint": "eslint src --ext ts",
-    "test": "npm run test:editor && npm run test:mcp && npm run test:document && npm run test:templates && npm run test:editor-provider && npm run test:stats && npm run test:linked-image && npm run test:git-blob && npm run test:merge-panel && npm run test:copilot-mcp-config && npm run test:contents-view && npm run test:manifest-entry && npm run test:archive-search",
+    "test": "npm run test:editor && npm run test:mcp && npm run test:document && npm run test:templates && npm run test:editor-provider && npm run test:stats && npm run test:linked-image && npm run test:git-blob && npm run test:merge-panel && npm run test:copilot-mcp-config && npm run test:contents-view && npm run test:manifest-entry && npm run test:archive-search && npm run test:standalone-mcp",
     "test:integration": "npm run bundle && npm run compile:integration && node dist/integration/runTests.js",
     "bundle:test-merge-panel": "esbuild src/mdzMergePanel.ts --bundle --outfile=dist/test/mdzMergePanel.cjs --alias:vscode=./tests/vscode-mock.cjs --alias:jsdom=./src/jsdomStub.js --format=cjs --platform=node",
     "test:merge-panel": "npm run bundle:test-merge-panel && node --test tests/mdzMergePanel.test.cjs",
@@ -1651,7 +1629,9 @@
     "bundle:test-copilot-mcp-config": "esbuild src/copilotMcpConfig.ts --bundle --outfile=dist/test/copilotMcpConfig.cjs --format=cjs --platform=node",
     "test:copilot-mcp-config": "npm run bundle:test-copilot-mcp-config && node --test tests/copilotMcpConfig.test.cjs",
     "bundle:test-archive-search": "esbuild src/archiveSearch.ts --bundle --outfile=dist/test/archiveSearch.cjs --format=cjs --platform=node --loader:.wasm=binary && esbuild src/headingAnchor.ts --bundle --outfile=dist/test/headingAnchor.cjs --alias:jsdom=./src/jsdomStub.js --format=cjs --platform=node",
-    "test:archive-search": "npm run bundle:test-archive-search && node --test tests/archiveSearch.test.cjs"
+    "test:archive-search": "npm run bundle:test-archive-search && node --test tests/archiveSearch.test.cjs",
+    "bundle:test-standalone-mcp": "esbuild src/standaloneMcpServer.ts --bundle --outfile=dist/test/standaloneMcpServer.cjs --format=cjs --platform=node && npm run bundle:test-copilot-mcp-config",
+    "test:standalone-mcp": "npm run bundle:test-standalone-mcp && node --test tests/standaloneMcpServer.test.cjs"
   },
   "devDependencies": {
     "@modelcontextprotocol/sdk": "^1.17.4",

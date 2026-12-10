@@ -55,8 +55,8 @@ suite('MDZip Claude Code MCP config integration', () => {
     assert.ok(config.mcpServers?.MDZip, 'expected mcpServers.MDZip entry (not servers.MDZip)');
     assert.strictEqual(config.mcpServers.MDZip.type, 'stdio');
     assert.ok(
-      String(config.mcpServers.MDZip.args[0]).includes('mdzip-mcp-launcher.cjs'),
-      'expected the version-independent launcher path'
+      config.mcpServers.MDZip.args.includes('@mdzip/mcp-server'),
+      `expected the standalone server through npx, got: ${JSON.stringify(config.mcpServers.MDZip)}`
     );
   });
 
@@ -75,7 +75,7 @@ suite('MDZip Claude Code MCP config integration', () => {
 
   test('repair check leaves a working .mcp.json entry alone (only fires when genuinely broken)', async () => {
     // A real, resolvable path (this test file itself) — must NOT be touched even though it's
-    // not the launcher, since maybeRepairClaudeMcpConfig only acts on version-pinned paths
+    // not the standalone server, since maybeRepairClaudeMcpConfig only acts on version-pinned paths
     // matching <extension-package-name>-<version>/... that no longer resolve.
     const untouched = { mcpServers: { MDZip: { type: 'stdio', command: 'node', args: [__filename] } } };
     fs.writeFileSync(configPath, JSON.stringify(untouched, null, 2));
@@ -86,7 +86,7 @@ suite('MDZip Claude Code MCP config integration', () => {
     assert.deepStrictEqual(config, untouched, 'a non-version-pinned entry must not be rewritten');
   });
 
-  test('repair check rewrites a stale version-pinned .mcp.json entry to the launcher path', async () => {
+  test('repair check rewrites a stale version-pinned .mcp.json entry to the standalone server', async () => {
     const staleDir = path.join(os.tmpdir(), 'mdzip-project.mdzip-vscode-0.1.240', 'dist');
     const stalePath = path.join(staleDir, 'mdz-mcp-server.js');
     // Deliberately do NOT create staleDir/stalePath on disk — that orphaned state is the bug.
@@ -100,8 +100,8 @@ suite('MDZip Claude Code MCP config integration', () => {
 
     const config = JSON.parse(fs.readFileSync(configPath, 'utf8'));
     assert.ok(
-      config.mcpServers?.MDZip?.args?.[0]?.includes('mdzip-mcp-launcher.cjs'),
-      `expected the stale version-pinned entry to be rewritten to the launcher path, got: ${JSON.stringify(config)}`
+      config.mcpServers?.MDZip?.args?.includes('@mdzip/mcp-server'),
+      `expected the stale version-pinned entry to be rewritten to the standalone server, got: ${JSON.stringify(config)}`
     );
   });
 
@@ -119,8 +119,8 @@ suite('MDZip Claude Code MCP config integration', () => {
     const config = JSON.parse(fs.readFileSync(configPath, 'utf8'));
     assert.strictEqual(config.mcpServers?.mdzip, undefined, 'legacy lowercase key must be removed');
     assert.ok(
-      config.mcpServers?.MDZip?.args?.[0]?.includes('mdzip-mcp-launcher.cjs'),
-      `expected the current-cased entry to be repaired to the launcher path, got: ${JSON.stringify(config)}`
+      config.mcpServers?.MDZip?.args?.includes('@mdzip/mcp-server'),
+      `expected the current-cased entry to be repaired to the standalone server, got: ${JSON.stringify(config)}`
     );
   });
 });
