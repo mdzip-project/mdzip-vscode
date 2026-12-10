@@ -13,6 +13,12 @@ import { MdCompareEditorProvider } from './mdCompareEditor';
 import { MdzMergePanel, mergeAgain, registerConflictPrompt, setUpMergeDriver } from './mdzMergePanel';
 import { initLogging, logInfo, logError } from './mdzLog';
 import { registerMdzLanguageModelTools } from './mdzLanguageModelTools';
+import {
+  buildCopilotMcpConfigSnippet,
+  buildCopilotMcpServerEntry,
+  getCopilotMcpConfigPath,
+  upsertCopilotMcpServerConfig,
+} from './copilotMcpConfig';
 import { callTool, type ToolResult } from '@mdzip/mcp-server/tools';
 import { MdzArchiveCore } from '@mdzip/core-js';
 import {
@@ -1041,6 +1047,74 @@ export function activate(context: vscode.ExtensionContext): MdzipTestApi {
     })
   );
 
+  // GitHub Copilot app (desktop) and Copilot CLI: ~/.copilot/mcp-config.json (#27).
+  context.subscriptions.push(
+    vscode.commands.registerCommand('mdzip.enableCopilotMcp', async () => {
+      if (!(await canUseNodeCommand())) {
+        const choice = await vscode.window.showWarningMessage(
+          'The GitHub Copilot app will need "node" on PATH to start the bundled MDZip MCP server.',
+          'Continue',
+          'Cancel'
+        );
+        if (choice !== 'Continue') {
+          return;
+        }
+      }
+
+      const launcherConfig = await getGlobalLauncherMcpServerConfig(context);
+      const entry = buildCopilotMcpServerEntry(launcherConfig);
+      const configUri = vscode.Uri.file(getCopilotMcpConfigPath(process.env, os.homedir()));
+      const existingText = (await readTextFile(configUri)) ?? '';
+
+      let result: ReturnType<typeof upsertCopilotMcpServerConfig>;
+      try {
+        result = upsertCopilotMcpServerConfig(existingText, BUNDLED_MCP_SERVER_KEY, LEGACY_BUNDLED_MCP_SERVER_KEY, entry);
+      } catch (error) {
+        logError(`Could not update ${configUri.fsPath}`, error);
+        await vscode.env.clipboard.writeText(buildCopilotMcpConfigSnippet(BUNDLED_MCP_SERVER_KEY, entry));
+        vscode.window.showWarningMessage(
+          `Could not update ${configUri.fsPath} automatically (it may be malformed). Copied the MDZip MCP server config snippet to the clipboard instead — merge it into the "mcpServers" key by hand.`
+        );
+        return;
+      }
+
+      if (!result.unchanged && result.previous !== undefined) {
+        const replace = await vscode.window.showWarningMessage(
+          `${configUri.fsPath} already has an MDZip MCP server entry. Replace it with the server bundled in this extension?`,
+          { modal: true },
+          'Replace'
+        );
+        if (replace !== 'Replace') {
+          return;
+        }
+      }
+
+      if (!result.unchanged) {
+        await vscode.workspace.fs.createDirectory(parentUri(configUri));
+        await vscode.workspace.fs.writeFile(configUri, new TextEncoder().encode(result.text));
+      }
+
+      const document = await vscode.workspace.openTextDocument(configUri);
+      await vscode.window.showTextDocument(document);
+      vscode.window.showInformationMessage(
+        'Enabled the MDZip MCP server for the GitHub Copilot app and Copilot CLI. Restart the Copilot app, or start a new Copilot CLI session, for it to take effect.'
+      );
+      await context.globalState.update('mdzip.aiToolMcpSetupPrompt.state.v1', 'enabled');
+    })
+  );
+
+  context.subscriptions.push(
+    vscode.commands.registerCommand('mdzip.copyCopilotMcpConfigSnippet', async () => {
+      const launcherConfig = await getGlobalLauncherMcpServerConfig(context);
+      await vscode.env.clipboard.writeText(
+        buildCopilotMcpConfigSnippet(BUNDLED_MCP_SERVER_KEY, buildCopilotMcpServerEntry(launcherConfig))
+      );
+      vscode.window.showInformationMessage(
+        'Copied MDZip MCP server config snippet (GitHub Copilot app / CLI mcp-config.json format) to clipboard.'
+      );
+    })
+  );
+
   context.subscriptions.push(
     vscode.commands.registerCommand('mdzip.compareWithGitBase', async (resource?: unknown) => {
       logInfo('compareWithGitBase command invoked');
@@ -1468,6 +1542,10 @@ async function maybePromptAiToolMcpSetup(context: vscode.ExtensionContext): Prom
         description: 'Write user or project mcpServers config',
       },
       {
+        label: 'GitHub Copilot app / CLI',
+        description: 'Write ~/.copilot/mcp-config.json',
+      },
+      {
         label: 'VS Code / Copilot',
         description: 'Use VS Code MCP server status or mcp.json setup',
       },
@@ -1484,6 +1562,11 @@ async function maybePromptAiToolMcpSetup(context: vscode.ExtensionContext): Prom
 
   if (target.label === 'Codex') {
     await vscode.commands.executeCommand('mdzip.enableCodexMcp');
+    return;
+  }
+
+  if (target.label === 'GitHub Copilot app / CLI') {
+    await vscode.commands.executeCommand('mdzip.enableCopilotMcp');
     return;
   }
 

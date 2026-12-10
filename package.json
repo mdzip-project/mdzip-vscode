@@ -942,6 +942,14 @@
         "title": "MDZip: Copy Claude Code MCP Server Config Snippet"
       },
       {
+        "command": "mdzip.enableCopilotMcp",
+        "title": "MDZip: Enable GitHub Copilot App / CLI MCP Server"
+      },
+      {
+        "command": "mdzip.copyCopilotMcpConfigSnippet",
+        "title": "MDZip: Copy GitHub Copilot App / CLI MCP Server Config Snippet"
+      },
+      {
         "command": "mdzip.openGettingStarted",
         "title": "MDZip: Open Getting Started"
       },
@@ -1087,6 +1095,12 @@
         },
         {
           "command": "mdzip.copyClaudeMcpConfigSnippet"
+        },
+        {
+          "command": "mdzip.enableCopilotMcp"
+        },
+        {
+          "command": "mdzip.copyCopilotMcpConfigSnippet"
         },
         {
           "command": "mdzip.openGettingStarted"
@@ -1271,6 +1285,14 @@
           "when": "resourceExtname == .md || resourceExtname == .mdz"
         },
         {
+          "command": "mdzip.enableCopilotMcp",
+          "when": "resourceExtname == .md || resourceExtname == .mdz"
+        },
+        {
+          "command": "mdzip.copyCopilotMcpConfigSnippet",
+          "when": "resourceExtname == .md || resourceExtname == .mdz"
+        },
+        {
           "command": "mdzip.openMcpServerStatus",
           "when": "resourceExtname == .md || resourceExtname == .mdz"
         },
@@ -1437,13 +1459,15 @@
     "compile:integration": "tsc -p tsconfig.integration.json",
     "watch": "esbuild src/extension.ts --bundle --outfile=dist/extension.js --external:vscode --alias:jsdom=./src/jsdomStub.js --format=cjs --platform=node --watch",
     "lint": "eslint src --ext ts",
-    "test": "npm run test:editor && npm run test:mcp && npm run test:document && npm run test:templates && npm run test:editor-provider && npm run test:stats && npm run test:linked-image && npm run test:git-blob && npm run test:merge-panel",
+    "test": "npm run test:editor && npm run test:mcp && npm run test:document && npm run test:templates && npm run test:editor-provider && npm run test:stats && npm run test:linked-image && npm run test:git-blob && npm run test:merge-panel && npm run test:copilot-mcp-config",
     "test:integration": "npm run bundle && npm run compile:integration && node dist/integration/runTests.js",
     "bundle:test-merge-panel": "esbuild src/mdzMergePanel.ts --bundle --outfile=dist/test/mdzMergePanel.cjs --alias:vscode=./tests/vscode-mock.cjs --alias:jsdom=./src/jsdomStub.js --format=cjs --platform=node",
     "test:merge-panel": "npm run bundle:test-merge-panel && node --test tests/mdzMergePanel.test.cjs",
     "test:mcp": "npm run bundle:mcp && npm run bundle:test-lm-tools && node --test tests/mcpServer.test.cjs",
     "sync:lm-tools": "node scripts/sync-lm-tools.mjs",
-    "bundle:test-lm-tools": "esbuild src/mdzLanguageModelTools.ts --bundle --outfile=dist/test/mdzLanguageModelTools.cjs --alias:vscode=./tests/vscode-lm-mock.cjs --format=cjs --platform=node --loader:.wasm=binary"
+    "bundle:test-lm-tools": "esbuild src/mdzLanguageModelTools.ts --bundle --outfile=dist/test/mdzLanguageModelTools.cjs --alias:vscode=./tests/vscode-lm-mock.cjs --format=cjs --platform=node --loader:.wasm=binary",
+    "bundle:test-copilot-mcp-config": "esbuild src/copilotMcpConfig.ts --bundle --outfile=dist/test/copilotMcpConfig.cjs --format=cjs --platform=node",
+    "test:copilot-mcp-config": "npm run bundle:test-copilot-mcp-config && node --test tests/copilotMcpConfig.test.cjs"
   },
   "devDependencies": {
     "@modelcontextprotocol/sdk": "^1.17.4",
