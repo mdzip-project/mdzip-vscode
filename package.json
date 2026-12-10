@@ -980,6 +980,35 @@
           "light": "media/icons/mdzip-explorer-icon.svg",
           "dark": "media/icons/mdzip-explorer-icon.svg"
         }
+      },
+      {
+        "command": "mdzip.searchArchives",
+        "title": "MDZip: Search MDZip Archives",
+        "icon": "$(search)"
+      },
+      {
+        "command": "mdzip.refreshArchiveSearch",
+        "title": "Search Again",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "mdzip.cancelArchiveSearch",
+        "title": "Cancel Search",
+        "icon": "$(debug-stop)"
+      },
+      {
+        "command": "mdzip.clearArchiveSearch",
+        "title": "Clear Search Results",
+        "icon": "$(clear-all)"
+      },
+      {
+        "command": "mdzip.openArchiveSearchResult",
+        "title": "Open in MDZip Editor"
+      },
+      {
+        "command": "mdzip.openArchiveSearchResultAsText",
+        "title": "Open as Text at Line",
+        "icon": "$(go-to-file)"
       }
     ],
     "configuration": {
@@ -1025,6 +1054,18 @@
           "type": "boolean",
           "default": false,
           "markdownDescription": "Show images loaded from `https://` URLs in the MDZip editor and diff view, as VS Code's Markdown preview does. Off by default, because loading a remote image tells its server that the document was opened. Plain `http://` images are always blocked. Applies to editors opened after the change."
+        },
+        "mdzip.search.maxArchives": {
+          "type": "number",
+          "default": 5000,
+          "minimum": 1,
+          "description": "Most .mdz files Search MDZip Archives looks in. Archives are found as the Search view finds files: files.exclude and search.exclude apply."
+        },
+        "mdzip.search.maxResults": {
+          "type": "number",
+          "default": 2000,
+          "minimum": 1,
+          "description": "Most matches Search MDZip Archives shows. The search stops when it has this many."
         }
       }
     },
@@ -1114,6 +1155,29 @@
         },
         {
           "command": "mdzip.addAgentsGuide"
+        },
+        {
+          "command": "mdzip.searchArchives"
+        },
+        {
+          "command": "mdzip.refreshArchiveSearch",
+          "when": "false"
+        },
+        {
+          "command": "mdzip.cancelArchiveSearch",
+          "when": "mdzip.archiveSearch.running"
+        },
+        {
+          "command": "mdzip.clearArchiveSearch",
+          "when": "false"
+        },
+        {
+          "command": "mdzip.openArchiveSearchResult",
+          "when": "false"
+        },
+        {
+          "command": "mdzip.openArchiveSearchResultAsText",
+          "when": "false"
         }
       ],
       "explorer/context": [
@@ -1326,6 +1390,45 @@
           "when": "scmProvider == git && resourceExtname == .md",
           "group": "3_mdzip@3"
         }
+      ],
+      "view/title": [
+        {
+          "command": "mdzip.searchArchives",
+          "when": "view == mdzip.archiveSearchResults",
+          "group": "navigation@1"
+        },
+        {
+          "command": "mdzip.refreshArchiveSearch",
+          "when": "view == mdzip.archiveSearchResults && !mdzip.archiveSearch.running",
+          "group": "navigation@2"
+        },
+        {
+          "command": "mdzip.cancelArchiveSearch",
+          "when": "view == mdzip.archiveSearchResults && mdzip.archiveSearch.running",
+          "group": "navigation@2"
+        },
+        {
+          "command": "mdzip.clearArchiveSearch",
+          "when": "view == mdzip.archiveSearchResults",
+          "group": "navigation@3"
+        }
+      ],
+      "view/item/context": [
+        {
+          "command": "mdzip.openArchiveSearchResultAsText",
+          "when": "view == mdzip.archiveSearchResults && viewItem =~ /^mdzipSearch(Match|Document)$/",
+          "group": "inline"
+        },
+        {
+          "command": "mdzip.openArchiveSearchResult",
+          "when": "view == mdzip.archiveSearchResults && viewItem =~ /^mdzipSearch(Match|Document)$/",
+          "group": "navigation@1"
+        },
+        {
+          "command": "mdzip.openArchiveSearchResultAsText",
+          "when": "view == mdzip.archiveSearchResults && viewItem =~ /^mdzipSearch(Match|Document)$/",
+          "group": "navigation@2"
+        }
       ]
     },
     "walkthroughs": [
@@ -1408,7 +1511,17 @@
           }
         ]
       }
-    ]
+    ],
+    "views": {
+      "explorer": [
+        {
+          "id": "mdzip.archiveSearchResults",
+          "name": "MDZip Search",
+          "icon": "$(search)",
+          "when": "mdzip.archiveSearch.visible"
+        }
+      ]
+    }
   },
   "scripts": {
     "vscode:prepublish": "npm run bundle",
@@ -1437,13 +1550,15 @@
     "compile:integration": "tsc -p tsconfig.integration.json",
     "watch": "esbuild src/extension.ts --bundle --outfile=dist/extension.js --external:vscode --alias:jsdom=./src/jsdomStub.js --format=cjs --platform=node --watch",
     "lint": "eslint src --ext ts",
-    "test": "npm run test:editor && npm run test:mcp && npm run test:document && npm run test:templates && npm run test:editor-provider && npm run test:stats && npm run test:linked-image && npm run test:git-blob && npm run test:merge-panel",
+    "test": "npm run test:editor && npm run test:mcp && npm run test:document && npm run test:templates && npm run test:editor-provider && npm run test:stats && npm run test:linked-image && npm run test:git-blob && npm run test:merge-panel && npm run test:archive-search",
     "test:integration": "npm run bundle && npm run compile:integration && node dist/integration/runTests.js",
     "bundle:test-merge-panel": "esbuild src/mdzMergePanel.ts --bundle --outfile=dist/test/mdzMergePanel.cjs --alias:vscode=./tests/vscode-mock.cjs --alias:jsdom=./src/jsdomStub.js --format=cjs --platform=node",
     "test:merge-panel": "npm run bundle:test-merge-panel && node --test tests/mdzMergePanel.test.cjs",
     "test:mcp": "npm run bundle:mcp && npm run bundle:test-lm-tools && node --test tests/mcpServer.test.cjs",
     "sync:lm-tools": "node scripts/sync-lm-tools.mjs",
-    "bundle:test-lm-tools": "esbuild src/mdzLanguageModelTools.ts --bundle --outfile=dist/test/mdzLanguageModelTools.cjs --alias:vscode=./tests/vscode-lm-mock.cjs --format=cjs --platform=node --loader:.wasm=binary"
+    "bundle:test-lm-tools": "esbuild src/mdzLanguageModelTools.ts --bundle --outfile=dist/test/mdzLanguageModelTools.cjs --alias:vscode=./tests/vscode-lm-mock.cjs --format=cjs --platform=node --loader:.wasm=binary",
+    "bundle:test-archive-search": "esbuild src/archiveSearch.ts --bundle --outfile=dist/test/archiveSearch.cjs --format=cjs --platform=node --loader:.wasm=binary && esbuild src/headingAnchor.ts --bundle --outfile=dist/test/headingAnchor.cjs --alias:jsdom=./src/jsdomStub.js --format=cjs --platform=node",
+    "test:archive-search": "npm run bundle:test-archive-search && node --test tests/archiveSearch.test.cjs"
   },
   "devDependencies": {
     "@modelcontextprotocol/sdk": "^1.17.4",

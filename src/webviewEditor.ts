@@ -106,6 +106,8 @@ let currentLayout: MdzipWorkspaceLayout = 'preview';
 let currentSourceFormat: MdzipSourceFormat = 'mdz';
 let editor: MdzipWorkspaceView | null = null;
 let hasOpenedWorkspace = false;
+// The latest open: a search result (revealEntry) waits for it before opening its document.
+let workspaceOpened: Promise<unknown> = Promise.resolve();
 
 // Separate from `editor` above: only the throwaway convertFolderToMdz panel ever
 // receives a 'packFiles' message, and it never sends openWorkspace/openWorkspaceDirect,
@@ -585,6 +587,19 @@ window.addEventListener('message', (event: MessageEvent<OpenWorkspaceMessage | O
     }
     return;
   }
+  if ((message as { type?: string })?.type === 'revealEntry') {
+    // A Search MDZip Archives result: open its document, at the heading above the match.
+    const { path, anchor } = message as unknown as { path: string; anchor?: string };
+    void workspaceOpened.catch(() => undefined).then(async () => {
+      if (!editor) { return; }
+      if (editor.getCurrentPath() === path && anchor) {
+        await editor.scrollToAnchor(anchor, { smooth: true });
+      } else {
+        await editor.openPath(path, anchor ? { anchor } : undefined);
+      }
+    });
+    return;
+  }
   if (message?.type !== 'openWorkspace' && message?.type !== 'openWorkspaceDirect') {
     return;
   }
@@ -682,6 +697,7 @@ window.addEventListener('message', (event: MessageEvent<OpenWorkspaceMessage | O
       // instead of accepting edits that only fail with EPERM at save time.
       mode: message.readOnly ? 'read-only' : 'editable',
     });
+    workspaceOpened = openPromise;
     if (isFirst) {
       void openPromise.finally(() => { loadingEl?.remove(); });
     } else {
@@ -695,6 +711,7 @@ window.addEventListener('message', (event: MessageEvent<OpenWorkspaceMessage | O
     fileName: message.fileName,
     worker: currentWorker,
   });
+  workspaceOpened = openPromise;
   if (isFirst) {
     void openPromise.finally(() => { loadingEl?.remove(); });
   } else {

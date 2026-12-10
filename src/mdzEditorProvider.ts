@@ -87,6 +87,26 @@ export class MdzEditorProvider implements vscode.CustomEditorProvider<MdzDocumen
     MdzEditorProvider._nextOpenLayouts.set(key, [...existing, ...layouts]);
   }
 
+  /**
+   * Shows `entryPath` of an archive in the MDZip editor, at `anchor` when
+   * given (a Search MDZip Archives result). Uses an open editor on the
+   * archive, or opens one and shows the document once it has loaded.
+   */
+  public static async revealEntry(uri: vscode.Uri, entryPath: string, anchor?: string): Promise<void> {
+    const message = { type: 'revealEntry' as const, path: entryPath, anchor };
+    const panel = [...(MdzEditorProvider._instance?._panelsByDocument.get(uri.toString()) ?? [])]
+      .find((candidate) => candidate.viewType === MdzEditorProvider.VIEW_TYPE);
+    if (panel) {
+      panel.reveal(panel.viewColumn);
+      await postToWebviewSafely(panel, message);
+      return;
+    }
+    MdzEditorProvider._pendingReveals.set(uri.toString(), message);
+    await vscode.commands.executeCommand('vscode.openWith', uri, MdzEditorProvider.VIEW_TYPE);
+  }
+
+  private static readonly _pendingReveals = new Map<string, { type: 'revealEntry'; path: string; anchor?: string }>();
+
   /** Close all open MDZip custom-editor panes for a given URI. */
   public static async closeAllEditorsForUri(uri: vscode.Uri): Promise<void> {
     await MdzEditorProvider._instance?._closeAllEditorsForUri(uri);
@@ -837,6 +857,13 @@ export class MdzEditorProvider implements vscode.CustomEditorProvider<MdzDocumen
         case 'ready':
           // Webview is ready — send initial content
           await sendInitialContent();
+          {
+            const reveal = MdzEditorProvider._pendingReveals.get(document.uri.toString());
+            if (reveal && webviewPanel.viewType === MdzEditorProvider.VIEW_TYPE) {
+              MdzEditorProvider._pendingReveals.delete(document.uri.toString());
+              await postToWebviewSafely(webviewPanel, reveal);
+            }
+          }
           break;
       }
     });
