@@ -177,7 +177,7 @@ Open **Settings** and search for `mdzip`, or add these to `settings.json`:
 
 ## MCP Server
 
-This extension ships a bundled MCP stdio server at `dist/mdz-mcp-server.js`. It allows compatible AI agents to inspect `.mdz` archives without extracting image files to disk.
+This extension ships a bundled MCP stdio server at `dist/mdz-mcp-server.js`. It allows compatible AI agents to inspect `.mdz` archives without extracting image files to disk. It's the standalone [MDZip MCP server](https://github.com/mdzip-project/mdzip-mcp) (`@mdzip/mcp-server`), included in the extension so there's nothing else to install. VS Code chat (Copilot Chat and similar) gets the same tools directly, named `mdzip_*` (`mdzip_review_document` and so on); write tools ask you before they run.
 
 In VS Code builds that support MCP server definition providers, the bundled server is published automatically by the extension. In many cases, users do not need to edit `mcp.json`.
 
@@ -186,15 +186,21 @@ When VS Code prompts you to trust or start the bundled MDZip MCP server, approve
 ### Available MCP tools
 
 - `mdz_review_document` - preferred first call for `.mdz` review, analysis, and summarization requests; returns markdown and referenced images together as MCP content.
-- `upsert_canonical_document` - updates the manifest-first canonical Markdown document.
-- `mdz_write_entry` - adds or replaces any other file in the archive: another Markdown document, an image, a diagram, a data file. The content can be text, a file on disk, or base64. Replacing a file requires the `entryHash` from the agent's last read, so a change made since (in the editor, say) is never silently overwritten. Every other file is kept as it was.
-- `mdz_remove_entry` - removes a file, with the same `entryHash` check. The main document and `manifest.json` can't be removed.
-- `mdz_create_archive` - creates a new `.mdz` from a list of files (documents, images, diagrams, data) plus its title, mode and main document. The archive is checked before it's written, an existing file is only replaced when the agent asks to, and the standard `AGENTS.md` is added. Each file's `entryHash` comes back, ready for the next edit.
+- `mdz_find_archives` - finds `.mdz` files in a folder and its subfolders. In VS Code chat it searches the workspace folders when no folder is given.
 - `mdz_list_entries` - lists archive entries; with `includeHashes`, also each entry's size and `entryHash`.
-- `mdz_search_text` - searches UTF-8 text entries inside an `.mdz` archive for grep/find-style requests.
+- `mdz_search_text` - searches the text in one `.mdz`, or in every `.mdz` in a folder (in VS Code chat, the workspace folders by default).
 - `mdz_read_text` - reads a text entry such as `manifest.json` or `index.md`.
-- `mdz_read_image` - returns image content directly as an MCP image payload.
+- `mdz_read_image` - returns an image as an MCP image payload; an SVG comes back as its source plus a PNG rendering the model can see.
 - `mdz_read_markdown_embedded_images` - returns markdown with archive image links rewritten as data URLs.
+- `mdz_validate` - checks an archive without changing it: format errors, links and images that point at nothing, images nothing uses.
+- `upsert_canonical_document` - updates the manifest-first canonical Markdown document.
+- `mdz_create_archive` - creates a new `.mdz` from a list of files (documents, images, diagrams, data) plus its title, mode and main document. The archive is checked before it's written, an existing file is only replaced when the agent asks to, and the standard `AGENTS.md` is added. Each file's `entryHash` comes back, ready for the next edit.
+- `mdz_write_entry` - adds or replaces any other file in the archive: another Markdown document, an image, a diagram, a data file. Replacing a file requires the `entryHash` from the agent's last read, so a change made since (in the editor, say) is never silently overwritten. Several writes, edits and removals can be applied in one go, all or nothing.
+- `mdz_edit_text` - replaces an exact piece of text in a text file, without sending the whole file, with the same `entryHash` check.
+- `mdz_update_manifest` - changes the archive's title, mode, main document or other properties.
+- `mdz_remove_entry` - removes a file, with the same `entryHash` check. The main document and `manifest.json` can't be removed.
+
+The tools are developed in [mdzip-mcp](https://github.com/mdzip-project/mdzip-mcp); see its README for details.
 
 ### Optional setup commands
 

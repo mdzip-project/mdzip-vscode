@@ -13,7 +13,7 @@ import { MdCompareEditorProvider } from './mdCompareEditor';
 import { MdzMergePanel, mergeAgain, registerConflictPrompt, setUpMergeDriver } from './mdzMergePanel';
 import { initLogging, logInfo, logError } from './mdzLog';
 import { registerMdzLanguageModelTools } from './mdzLanguageModelTools';
-import { handleToolCall, type ToolResult } from './mdzToolHandlers';
+import { callTool, type ToolResult } from '@mdzip/mcp-server/tools';
 import { MdzArchiveCore } from '@mdzip/core-js';
 import {
   agentsMdAsset,
@@ -268,7 +268,7 @@ export interface MdzipTestApi {
   simulateManifestChange(uri: vscode.Uri, manifest: unknown): Promise<void>;
   /** The open document's current Markdown, or undefined if it isn't open. */
   documentMarkdown(uri: vscode.Uri): string | undefined;
-  /** Run an MCP tool in-process, through the same handlers the MCP server uses. */
+  /** Run an MCP tool in-process, through @mdzip/mcp-server, the same code as the bundled MCP server. */
   runMcpTool(name: string, args: Record<string, unknown>): Promise<ToolResult>;
   /** The user-profile mcp.json path `mdzip.enableUserMcp` writes to. For integration tests only. */
   getUserMcpConfigPath(): string;
@@ -1405,7 +1405,7 @@ export function activate(context: vscode.ExtensionContext): MdzipTestApi {
     simulateWebviewChange(uri, bytes) { MdzEditorProvider.simulateWebviewChange(uri, bytes); },
     simulateManifestChange(uri, manifest) { return MdzEditorProvider.simulateManifestChange(uri, manifest); },
     documentMarkdown(uri) { return MdzEditorProvider.documentMarkdown(uri); },
-    runMcpTool(name, args) { return handleToolCall(name, args); },
+    runMcpTool(name, args) { return callTool(name, args); },
     getUserMcpConfigPath() { return getUserMcpConfigUri(context).fsPath; },
     runClaudeMcpRepairCheck() { return maybeRepairClaudeMcpConfig(context); },
     readArchiveBytes(uri) { return readArchiveBytes(uri); },
