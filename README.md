@@ -14,6 +14,7 @@ Visual Studio Code extension to edit MDZip (`.mdz`) files — Markdown plus its 
 - **MDZip Contents view** - an Explorer sidebar view listing the files inside the active `.mdz`; click one to open it in whichever VS Code editor handles its type.
 - **Git-aware diffs** - compare document Markdown or the whole archive against Git base.
 - **Merge conflict resolution** - resolve the conflicts a Git merge leaves in an `.mdz` with the MDZip merge driver: a tree of the archive's files, and Incoming and Current side by side over the result, as in VS Code's merge editor.
+- **Search inside archives** - **MDZip: Search MDZip Archives** finds text in the Markdown documents of every `.mdz` in the workspace and lists the matches by archive and document; click one to open it.
 - **Archive extraction** - unpack an `.mdz` archive to a folder when you need loose files.
 - **Full save / Save As / Revert** - honors the standard VS Code document lifecycle.
 - **Template-based new documents** - create a fresh `.mdz` archive from built-in or custom templates using the Command Palette or folder context menu.
@@ -115,6 +116,10 @@ The tab is titled with the file's name, and the breadcrumb shows the archive and
 - **Read-only archives** (a read-only file, or a version from git) open their files read-only.
 - **Extensions that only open files on disk** can't open files inside an archive. Draw.io Integration, vscode-pdf and DOCX Viewer work; others may not.
 
+### Searching inside archives
+
+VS Code's Search view doesn't look inside `.mdz` files, and extensions can't add results to it. Run **MDZip: Search MDZip Archives** instead: it searches every Markdown document in every `.mdz` in the workspace (plain text or a regular expression, with the buttons in the search box for case and regex) and shows the matches in an **MDZip Search** view in the Explorer as they come in, by archive, document and line. Click a match to open its document in the MDZip editor at the heading above it, or use **Open as Text at Line** to open the document in a text editor at the exact line. Archives are found as the Search view finds files, skipping `files.exclude` and `search.exclude`; nothing is indexed or extracted. Damaged or oversized archives are listed as skipped. The view's buttons search again, cancel and clear.
+
 ### Resolving merge conflicts
 
 Git can't merge a ZIP file, so when two branches change the same `.mdz`, a merge normally stops with a conflict and leaves your whole version in place. The MDZip merge driver, `mdz merge` from the [MDZip CLI](https://github.com/mdzip-project/mdzip-cli#installation), merges the documents inside the archive instead: changes to different parts merge cleanly, and overlapping changes get conflict markers inside that document.
@@ -141,6 +146,8 @@ Open **Settings** and search for `mdzip`, or add these to `settings.json`:
 |---|---|---|
 | `mdzip.previewWidth` | `"default"` | Width of the rendered page: `"narrow"`, `"default"`, `"wide"` (650 / 900 / 1200px at 100% zoom, scaling with zoom) or `"full"` (fills the preview pane). The page width button in the editor toolbar changes it, and every open editor follows. |
 | `mdzip.remoteImages` | `false` | Show images loaded from `https://` URLs in the editor and diff view. Off by default, because loading a remote image tells its server that the document was opened. Plain `http://` images are always blocked. Applies to editors opened after the change. |
+| `mdzip.search.maxArchives` | `5000` | Most `.mdz` files **Search MDZip Archives** looks in. |
+| `mdzip.search.maxResults` | `2000` | Most matches it shows; the search stops there. |
 | `mdzip.templates.path` | `""` | Primary folder containing MDZip templates. Relative paths beginning with `./` or `../` resolve from the first workspace folder. |
 | `mdzip.templates.additionalPaths` | `[]` | Additional template folders, resolved the same way. |
 
@@ -175,6 +182,7 @@ Open **Settings** and search for `mdzip`, or add these to `settings.json`:
 - `MDZip: Extract to Folder`
 - `MDZip: Open File from Archive`
 - `MDZip: Edit Manifest as JSON`
+- `MDZip: Search MDZip Archives`
 
 ## Documentation
 
