@@ -430,18 +430,27 @@ export function registerArchiveEntryFileSystem(context: vscode.ExtensionContext)
       }
       if (!archiveUri) return;
       const root = archiveEntryUri(archiveUri, '');
-      const existing = vscode.workspace.getWorkspaceFolder(root);
-      if (!existing) {
-        const name = archiveUri.path.split('/').pop() ?? 'archive.mdz';
+      const name = archiveUri.path.split('/').pop() ?? 'archive.mdz';
+      if (!vscode.workspace.getWorkspaceFolder(root)) {
         const count = vscode.workspace.workspaceFolders?.length ?? 0;
-        // Adding the first folder to an empty window restarts extensions; the
-        // archive id is kept in global state, so the folder still resolves after.
+        const added = new Promise<void>((resolve) => {
+          const sub = vscode.workspace.onDidChangeWorkspaceFolders(() => { sub.dispose(); resolve(); });
+          setTimeout(() => { sub.dispose(); resolve(); }, 5000);
+        });
+        // Adding a folder to a window with none, or with only one, makes VS Code restart
+        // extensions; the archive id is kept in global state, so the folder still resolves.
         if (!vscode.workspace.updateWorkspaceFolders(count, 0, { uri: root, name })) {
           void vscode.window.showErrorMessage(`Could not add ${name} to the workspace.`);
           return;
         }
+        await added;
+        void vscode.window.showInformationMessage(
+          `Added ${name} to the workspace as a folder. To close it, right-click it in the Explorer and choose Remove Folder from Workspace.`
+        );
       }
+      // The new folder goes at the end of the Explorer, so scroll to it and select it.
       await vscode.commands.executeCommand('workbench.view.explorer');
+      await vscode.commands.executeCommand('revealInExplorer', root);
     }),
     // Opens manifest.json in VS Code's JSON editor, checked against the bundled
     // manifest schema (package.json jsonValidation).

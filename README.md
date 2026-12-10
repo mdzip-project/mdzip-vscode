@@ -125,7 +125,7 @@ For a large archive, such as a book or a project with many documents, run **MDZi
 - Renaming or moving the main document updates `manifest.json` to point at its new name. Deleting it is refused, and `manifest.json` itself can't be deleted, renamed or moved.
 - Links between documents aren't updated when you rename or move a file.
 - VS Code's Search view doesn't search inside the archive; use **MDZip: Search MDZip Archives** for that.
-- To close it, right-click the folder and choose **Remove Folder from Workspace**. In a window with only one folder open, adding the archive turns the window into a workspace, which reloads its extensions.
+- The folder is added at the end of the Explorer, which scrolls to it. To close it, right-click the folder and choose **Remove Folder from Workspace**. In a window with only one folder open, adding the archive turns the window into a workspace, which reloads its extensions.
 
 The same rules apply as for opening one file: save or revert unsaved changes in the MDZip editor first, and a read-only archive opens read-only.
 
