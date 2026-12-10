@@ -1,6 +1,11 @@
 # Project Mode: Folder-Based Editing
 
-Status: proposal (2026-06-10). Not started.
+Status: approach B shipped in mdzip-vscode 1.8.0 (2026-12-10, #7). **MDZip: Open
+Archive as Folder** adds the archive to the workspace through the `mdzip-entry:`
+file system (`src/archiveEntryFs.ts`), which reads, writes, creates, deletes and
+renames entries with core-js `updateFiles`. It's a separate command; opening a
+project-mode archive still opens the MDZip editor. Approach A (Studio) is tracked
+in mdzip-studio#4. The design below is the original proposal (2026-06-10).
 
 ## Motivation
 
