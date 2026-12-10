@@ -2,7 +2,7 @@
   "name": "mdzip-vscode",
   "displayName": "MDZip Editor",
   "description": "Edit MDZip (.mdz) files — Markdown documents plus their images in one portable file — with live preview. Compare and merge them with Git, and let AI agents read and write them. Also opens plain Markdown (.md) files in the same editor via Open With.",
-  "version": "1.7.3",
+  "version": "1.8.0",
   "icon": "media/icons/mdzip-marketplace-icon.png",
   "publisher": "mdzip-project",
   "license": "Apache-2.0",
@@ -71,7 +71,7 @@
       {
         "name": "mdzip_review_document",
         "displayName": "Review MDZip Document",
-        "modelDescription": "Preferred first call for review/analyze/summarize requests on an .mdz file. Returns markdown text and referenced images plus canonical/entrypoint resolution metadata, including canonicalContentHash — pass that back as expectedContentHash to mdzip_upsert_canonical_document to guard against overwriting edits made elsewhere since this read.",
+        "modelDescription": "Preferred first call for review/analyze/summarize requests on an .mdz file. Returns markdown text and referenced images plus canonical/entrypoint resolution metadata, including canonicalContentHash — pass that back as expectedContentHash to mdzip_upsert_canonical_document to guard against overwriting edits made elsewhere (e.g. in the VS Code editor) since this read.",
         "canBeReferencedInPrompt": true,
         "toolReferenceName": "mdzReviewDocument",
         "icon": "$(book)",
@@ -88,11 +88,11 @@
             },
             "entryPath": {
               "type": "string",
-              "description": "Optional archive-relative markdown path. When omitted, resolves manifest-first canonical markdown."
+              "description": "Optional archive-relative markdown path. When omitted, the server resolves manifest-first canonical markdown."
             },
             "maxImages": {
               "type": "number",
-              "description": "Optional cap for returned images. Defaults to 12, clamped to 1..50."
+              "description": "Optional cap for returned images to control payload size. Defaults to 12 and is clamped to 1..50."
             }
           },
           "required": [
@@ -103,7 +103,7 @@
       {
         "name": "mdzip_list_entries",
         "displayName": "List MDZip Entries",
-        "modelDescription": "List all non-directory entries inside an .mdz archive. Advanced inspection tool; prefer mdzip_review_document for default review workflows. Set includeHashes to get each entry's entryHash, needed to replace or remove it with mdzip_write_entry or mdzip_remove_entry.",
+        "modelDescription": "List all non-directory entries inside an .mdz archive. Advanced inspection tool; start with mdzip_review_document for default agent workflows. Set includeHashes to get each entry's entryHash, needed to change it with mdzip_write_entry, mdzip_edit_text or mdzip_remove_entry (or, for manifest.json, mdzip_update_manifest).",
         "canBeReferencedInPrompt": true,
         "toolReferenceName": "mdzListEntries",
         "icon": "$(list-tree)",
@@ -131,7 +131,7 @@
       {
         "name": "mdzip_search_text",
         "displayName": "Search MDZip Text",
-        "modelDescription": "Search UTF-8 text entries inside an .mdz archive. Use this directly for grep/find/search requests.",
+        "modelDescription": "Search the text inside .mdz archives: one archive (archivePath), or every archive in a folder and its subfolders (folder). Use it directly for grep/find/search requests, and with folder for \"which of my documents mention X\": one call searches them all, so don't loop over archives with mdzip_find_archives. Without archivePath or folder, searches every folder this server may use. In a folder search each match gives its archivePath, a damaged archive is skipped and listed instead of failing the search, and the result says if a limit stopped it early. Grep and file search can't see inside an .mdz, which is a ZIP file. To change what you find, edit each archive with mdzip_edit_text.",
         "canBeReferencedInPrompt": true,
         "toolReferenceName": "mdzSearchText",
         "icon": "$(search)",
@@ -144,7 +144,23 @@
           "properties": {
             "archivePath": {
               "type": "string",
-              "description": "Absolute or workspace-relative path to the .mdz file."
+              "description": "Absolute or workspace-relative path of one .mdz file to search. Leave it out to search a folder."
+            },
+            "folder": {
+              "type": "string",
+              "description": "Folder whose .mdz files (in it and its subfolders) to search, instead of archivePath. Absolute, or relative to the first folder this server may use. Skips hidden folders and node_modules, and doesn't follow links."
+            },
+            "maxResultsPerArchive": {
+              "type": "number",
+              "description": "Folder search: most matching lines from one archive, so one large archive can't fill maxResults. Defaults to 20 and is clamped to 1..1000."
+            },
+            "maxArchives": {
+              "type": "number",
+              "description": "Folder search: most archives to search. Defaults to 500 and is clamped to 1..5000."
+            },
+            "maxDepth": {
+              "type": "number",
+              "description": "Folder search: how many subfolder levels to search (0 = only the folder itself). Defaults to 6 and is clamped to 0..20."
             },
             "query": {
               "type": "string",
@@ -160,11 +176,10 @@
             },
             "maxResults": {
               "type": "number",
-              "description": "Maximum number of matching lines to return. Defaults to 100, clamped to 1..1000."
+              "description": "Maximum number of matching lines to return, in all. Defaults to 100 and is clamped to 1..1000."
             }
           },
           "required": [
-            "archivePath",
             "query"
           ]
         }
@@ -201,7 +216,7 @@
       {
         "name": "mdzip_read_image",
         "displayName": "Read MDZip Image",
-        "modelDescription": "Read an image entry from an .mdz archive and return it directly as image content (no extraction required). Advanced inspection tool.",
+        "modelDescription": "Read an image entry from an .mdz archive and return it directly as image content (no extraction required). PNG, JPEG, GIF and WebP come back as the image; SVG as its source text plus a PNG rendering; AVIF and ICO as a size note only. Advanced inspection tool.",
         "canBeReferencedInPrompt": true,
         "toolReferenceName": "mdzReadImage",
         "icon": "$(file-media)",
@@ -247,7 +262,65 @@
             },
             "entryPath": {
               "type": "string",
-              "description": "Optional archive-relative markdown path. When omitted, resolves manifest-first canonical markdown."
+              "description": "Optional archive-relative markdown path. When omitted, the server resolves manifest-first canonical markdown."
+            }
+          },
+          "required": [
+            "archivePath"
+          ]
+        }
+      },
+      {
+        "name": "mdzip_find_archives",
+        "displayName": "Find MDZip Files",
+        "modelDescription": "Find .mdz files in a folder and its subfolders, to get the archivePath for the other mdz_ tools. Use it when the user names a document but not its path. Skips hidden folders and node_modules, and doesn't follow links. Without folder, searches every folder this server may use; if the server has no folder limits, folder is required. Returns each archive's absolute path, size and last-modified time, nearest folders first.",
+        "canBeReferencedInPrompt": true,
+        "toolReferenceName": "mdzFindArchives",
+        "icon": "$(search-fuzzy)",
+        "tags": [
+          "mdzip",
+          "mdz"
+        ],
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "folder": {
+              "type": "string",
+              "description": "Folder to search. Absolute, or relative to the first folder this server may use."
+            },
+            "nameContains": {
+              "type": "string",
+              "description": "Only return archives whose file name contains this text (case-insensitive)."
+            },
+            "maxResults": {
+              "type": "number",
+              "description": "Maximum archives to return. Defaults to 100 and is clamped to 1..1000."
+            },
+            "maxDepth": {
+              "type": "number",
+              "description": "How many subfolder levels to search below each folder (0 = only the folder itself). Defaults to 6 and is clamped to 0..20."
+            }
+          },
+          "required": []
+        }
+      },
+      {
+        "name": "mdzip_validate",
+        "displayName": "Check an MDZip File",
+        "modelDescription": "Check an .mdz archive without changing it: format errors and warnings, links and images in the Markdown documents that point at nothing in the archive, and images that no document uses. Run it before handing a finished archive to someone, and fix what it reports. Returns isValid, errors, warnings, unresolvedReferences (images), unresolvedLinks and orphanedAssetPaths, plus the archive's entry point, mode and title.",
+        "canBeReferencedInPrompt": true,
+        "toolReferenceName": "mdzValidate",
+        "icon": "$(pass)",
+        "tags": [
+          "mdzip",
+          "mdz"
+        ],
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "archivePath": {
+              "type": "string",
+              "description": "Absolute or workspace-relative path to the .mdz file."
             }
           },
           "required": [
@@ -258,7 +331,7 @@
       {
         "name": "mdzip_upsert_canonical_document",
         "displayName": "Update MDZip Canonical Document",
-        "modelDescription": "Write path for markdown updates. Updates manifest-first canonical markdown and returns changed paths plus post-write validation. Requires expectedContentHash (from a prior mdzip_review_document call) and fails with a CONTENT_CONFLICT error instead of overwriting if the on-disk canonical content has changed since that read.",
+        "modelDescription": "Preferred write path for markdown updates. Updates manifest-first canonical markdown and returns changed paths plus post-write validation. Requires expectedContentHash (from a prior mdzip_review_document call) and fails with a CONTENT_CONFLICT error instead of overwriting if the on-disk canonical content has changed since that read.",
         "canBeReferencedInPrompt": false,
         "toolReferenceName": "mdzUpsertCanonicalDocument",
         "icon": "$(save)",
@@ -279,7 +352,7 @@
             },
             "expectedContentHash": {
               "type": "string",
-              "description": "The canonicalContentHash returned by the most recent mdzip_review_document call for this archive."
+              "description": "The canonicalContentHash returned by the most recent mdzip_review_document call for this archive. The write is rejected with CONTENT_CONFLICT if the current on-disk hash no longer matches, which means the document changed since it was last read (e.g. saved from the VS Code editor)."
             }
           },
           "required": [
@@ -292,7 +365,7 @@
       {
         "name": "mdzip_create_archive",
         "displayName": "Create an MDZip File",
-        "modelDescription": "Create a new .mdz file: use this to start an MDZip document from scratch. Don't build an .mdz yourself with zip tools or a script (Python, PowerShell, zip); a hand-made archive can miss the manifest and other format rules, and nothing checks it. Pass every file in files (the Markdown documents plus any images, diagrams, stylesheets or data), with title, mode and entryPoint for the manifest. The archive is built in memory, validated, and written once; nothing is written if validation finds errors. Fails with ARCHIVE_EXISTS if archivePath is taken, unless overwrite is true. Adds the standard AGENTS.md unless includeAgentsGuide is false. Returns the entry point, each file's entryHash (pass it to mdzip_write_entry or mdzip_remove_entry to change that file later) and validation results, including images nothing references and references that don't resolve.",
+        "modelDescription": "Create a new .mdz file: use this to start an MDZip document from scratch. Don't build an .mdz yourself with zip tools or a script (Python, PowerShell, zip); a hand-made archive can miss the manifest and other format rules, and nothing checks it. Pass every file in files (the Markdown documents plus any images, diagrams, stylesheets or data), with title, mode and entryPoint for the manifest. The archive is built in memory, validated, and written once; nothing is written if validation finds errors. Fails with ARCHIVE_EXISTS if archivePath is taken, unless overwrite is true. Adds the standard AGENTS.md unless includeAgentsGuide is false. Returns the entry point, each file's entryHash (pass it to mdzip_write_entry or mdzip_remove_entry to change that file later) and validation results, including images nothing references and references that don't resolve. Also returns viewer: how to open the file and which free apps can. When you hand the file to a user who may not know MDZip, pass on its openingInstructions (with the MDZip Studio link) once; don't repeat them for every file in the same conversation.",
         "canBeReferencedInPrompt": true,
         "toolReferenceName": "mdzCreateArchive",
         "icon": "$(file-zip)",
@@ -309,7 +382,7 @@
             },
             "files": {
               "type": "array",
-              "description": "Every file to put in the archive: at least one Markdown document, plus any images, diagrams (.svg, .drawio), stylesheets or data files. Give each file's content as exactly one of content, sourcePath or contentBase64. Don't include manifest.json; set title, mode and entryPoint instead.",
+              "description": "Every file to put in the archive: at least one Markdown document, plus any images, diagrams (.svg, .drawio), stylesheets or data files. Give each file's content as exactly one of content (UTF-8 text), sourcePath (a file on disk), contentBase64, contentBlock (another tool's image, resource or file link, passed through as is) or contentBytes. Don't include manifest.json; set title, mode and entryPoint instead.",
               "items": {
                 "type": "object",
                 "properties": {
@@ -327,7 +400,18 @@
                   },
                   "contentBase64": {
                     "type": "string",
-                    "description": "The file as base64, for binary content passed inline."
+                    "description": "The file as base64, for binary content passed inline. A data: URL (data:image/png;base64,...) works too."
+                  },
+                  "contentBlock": {
+                    "type": "object",
+                    "description": "Binary or text content exactly as another MCP tool returned it, passed through unchanged, with no encoding step or temp file: an image or audio block ({\"type\": \"image\", \"data\": ..., \"mimeType\": ...}), an embedded resource ({\"type\": \"resource\", \"resource\": {\"uri\": ..., \"blob\" or \"text\": ...}}), a text block, or a resource_link with a file: URI (read from disk, inside the folders this server may use)."
+                  },
+                  "contentBytes": {
+                    "type": "array",
+                    "description": "The file as a list of byte values (integers 0-255), for small binary content from code or another tool.",
+                    "items": {
+                      "type": "integer"
+                    }
                   }
                 },
                 "required": [
@@ -381,7 +465,7 @@
       {
         "name": "mdzip_write_entry",
         "displayName": "Add or Replace a File in an MDZip Archive",
-        "modelDescription": "Add or replace any file inside an .mdz archive: another Markdown document, an image, a diagram (.svg, .drawio), a stylesheet, a data file, an AGENTS.md. Give the content as exactly one of content (UTF-8 text), sourcePath (a file on disk, for images or diagrams you just generated) or contentBase64 (other binary). Every other file in the archive is kept byte-for-byte. Replacing an existing file requires expectedEntryHash (from mdzip_read_text, mdzip_read_image or mdzip_list_entries with includeHashes) and fails with CONTENT_CONFLICT if the file changed since; omit it to add a new file, which fails with ENTRY_EXISTS if the path is taken. manifest.json can't be written here. Returns the changed paths, the new entry hash and post-write validation, including images that nothing references and references that don't resolve.",
+        "modelDescription": "Add or replace any file inside an .mdz archive: another Markdown document, an image, a diagram (.svg, .drawio), a stylesheet, a data file, an AGENTS.md. Give the content as exactly one of content (UTF-8 text), sourcePath (a file on disk), contentBase64, contentBlock (another tool's image, resource or file link, passed through as is) or contentBytes; to save an image another tool returned, pass its block as contentBlock instead of decoding it or saving a temp file. Every other file in the archive is kept byte-for-byte. Replacing an existing file requires expectedEntryHash (from mdzip_read_text, mdzip_read_image or mdzip_list_entries with includeHashes) and fails with CONTENT_CONFLICT if the file changed since; omit it to add a new file, which fails with ENTRY_EXISTS if the path is taken. To change several files at once, leave out entryPath and pass writes, edits and removals: they are applied in one archive rewrite, all or nothing, each guarded by its own expectedEntryHash. To change a few lines of a text file, use mdzip_edit_text (or edits here) instead of sending the whole file. manifest.json can't be written here; use mdzip_update_manifest. Returns the changed paths, the new entry hash and post-write validation, including images that nothing references and references that don't resolve.",
         "canBeReferencedInPrompt": false,
         "toolReferenceName": "mdzWriteEntry",
         "icon": "$(new-file)",
@@ -398,7 +482,7 @@
             },
             "entryPath": {
               "type": "string",
-              "description": "Archive-relative path of the file to add or replace, for example images/chart.png or chapters/02-setup.md. Case-sensitive."
+              "description": "Archive-relative path of the file to add or replace, for example images/chart.png or chapters/02-setup.md. Case-sensitive. Leave it out when you pass writes, edits or removals."
             },
             "content": {
               "type": "string",
@@ -406,20 +490,273 @@
             },
             "sourcePath": {
               "type": "string",
-              "description": "Absolute or workspace-relative path of a file on disk to copy into the archive, for example an image you generated."
+              "description": "Absolute or workspace-relative path of a file on disk to copy in, for example an image you generated."
             },
             "contentBase64": {
               "type": "string",
-              "description": "The file as base64, for binary content passed inline."
+              "description": "The file as base64, for binary content passed inline. A data: URL (data:image/png;base64,...) works too."
+            },
+            "contentBlock": {
+              "type": "object",
+              "description": "Binary or text content exactly as another MCP tool returned it, passed through unchanged, with no encoding step or temp file: an image or audio block ({\"type\": \"image\", \"data\": ..., \"mimeType\": ...}), an embedded resource ({\"type\": \"resource\", \"resource\": {\"uri\": ..., \"blob\" or \"text\": ...}}), a text block, or a resource_link with a file: URI (read from disk, inside the folders this server may use)."
+            },
+            "contentBytes": {
+              "type": "array",
+              "description": "The file as a list of byte values (integers 0-255), for small binary content from code or another tool.",
+              "items": {
+                "type": "integer"
+              }
             },
             "expectedEntryHash": {
               "type": "string",
               "description": "Required to replace an existing file: its entryHash from your last read. Omit when adding a new file."
+            },
+            "writes": {
+              "type": "array",
+              "description": "Batch: files to add or replace, each {entryPath, expectedEntryHash (to replace), and one of content (UTF-8 text), sourcePath (a file on disk), contentBase64, contentBlock (another tool's image, resource or file link, passed through as is) or contentBytes}.",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "entryPath": {
+                    "type": "string",
+                    "description": "Archive-relative path. Case-sensitive."
+                  },
+                  "content": {
+                    "type": "string",
+                    "description": "The file as UTF-8 text (Markdown, SVG, .drawio, CSS, JSON, CSV, ...). Markdown line endings are normalized to LF."
+                  },
+                  "sourcePath": {
+                    "type": "string",
+                    "description": "Absolute or workspace-relative path of a file on disk to copy in, for example an image you generated."
+                  },
+                  "contentBase64": {
+                    "type": "string",
+                    "description": "The file as base64, for binary content passed inline. A data: URL (data:image/png;base64,...) works too."
+                  },
+                  "contentBlock": {
+                    "type": "object",
+                    "description": "Binary or text content exactly as another MCP tool returned it, passed through unchanged, with no encoding step or temp file: an image or audio block ({\"type\": \"image\", \"data\": ..., \"mimeType\": ...}), an embedded resource ({\"type\": \"resource\", \"resource\": {\"uri\": ..., \"blob\" or \"text\": ...}}), a text block, or a resource_link with a file: URI (read from disk, inside the folders this server may use)."
+                  },
+                  "contentBytes": {
+                    "type": "array",
+                    "description": "The file as a list of byte values (integers 0-255), for small binary content from code or another tool.",
+                    "items": {
+                      "type": "integer"
+                    }
+                  },
+                  "expectedEntryHash": {
+                    "type": "string",
+                    "description": "Required to replace an existing file; omit to add one."
+                  }
+                },
+                "required": [
+                  "entryPath"
+                ]
+              }
+            },
+            "edits": {
+              "type": "array",
+              "description": "Batch: exact-text edits to text files, each {entryPath, oldText, newText, replaceAll, expectedEntryHash}, as in mdzip_edit_text. Several edits to one file apply in order; give each the hash of the file as you read it.",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "entryPath": {
+                    "type": "string",
+                    "description": "Archive-relative path of a UTF-8 text file. Case-sensitive."
+                  },
+                  "oldText": {
+                    "type": "string",
+                    "description": "The exact text to replace, copied from the file with enough surrounding text to be unique. LF line endings also match a file saved with CRLF."
+                  },
+                  "newText": {
+                    "type": "string",
+                    "description": "The text to put in its place. Empty deletes oldText."
+                  },
+                  "replaceAll": {
+                    "type": "boolean",
+                    "description": "Replace every occurrence of oldText instead of requiring exactly one. Defaults to false."
+                  },
+                  "expectedEntryHash": {
+                    "type": "string",
+                    "description": "The file's entryHash from your last read."
+                  }
+                },
+                "required": [
+                  "entryPath",
+                  "oldText",
+                  "newText",
+                  "expectedEntryHash"
+                ]
+              }
+            },
+            "removals": {
+              "type": "array",
+              "description": "Batch: files to remove, each {entryPath, expectedEntryHash}. The entry point can't be removed.",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "entryPath": {
+                    "type": "string",
+                    "description": "Archive-relative path. Case-sensitive."
+                  },
+                  "expectedEntryHash": {
+                    "type": "string",
+                    "description": "The file's entryHash from your last read."
+                  }
+                },
+                "required": [
+                  "entryPath",
+                  "expectedEntryHash"
+                ]
+              }
+            }
+          },
+          "required": [
+            "archivePath"
+          ]
+        }
+      },
+      {
+        "name": "mdzip_edit_text",
+        "displayName": "Edit Text in an MDZip Archive",
+        "modelDescription": "Change part of a text file inside an .mdz archive (Markdown, SVG, .drawio, CSS, JSON, ...) by replacing an exact piece of text, without sending the whole file. Prefer it for small changes; use mdzip_write_entry to rewrite a whole file. oldText must appear exactly once, or the edit fails and says how many times it was found; set replaceAll to replace every occurrence. Line endings are matched sensibly: oldText written with LF also matches a file saved with CRLF, and newText takes the file's line endings (Markdown files are saved with LF, as on every write). Requires expectedEntryHash (from mdzip_read_text or mdzip_list_entries with includeHashes) and fails with CONTENT_CONFLICT if the file changed since. Every other file in the archive is kept byte-for-byte. manifest.json (use mdzip_update_manifest) and binary files can't be edited. Returns the number of replacements, the new entryHash and post-write validation, including references that no longer resolve.",
+        "canBeReferencedInPrompt": false,
+        "toolReferenceName": "mdzEditText",
+        "icon": "$(edit)",
+        "tags": [
+          "mdzip",
+          "mdz"
+        ],
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "archivePath": {
+              "type": "string",
+              "description": "Absolute or workspace-relative path to the .mdz file."
+            },
+            "entryPath": {
+              "type": "string",
+              "description": "Archive-relative path of the text file to edit, for example index.md. Case-sensitive."
+            },
+            "oldText": {
+              "type": "string",
+              "description": "The exact text to replace, copied from the file with enough surrounding text to be unique. LF line endings also match a file saved with CRLF."
+            },
+            "newText": {
+              "type": "string",
+              "description": "The text to put in its place. Empty deletes oldText."
+            },
+            "replaceAll": {
+              "type": "boolean",
+              "description": "Replace every occurrence of oldText instead of requiring exactly one. Defaults to false."
+            },
+            "expectedEntryHash": {
+              "type": "string",
+              "description": "The file's entryHash from your last read."
             }
           },
           "required": [
             "archivePath",
-            "entryPath"
+            "entryPath",
+            "oldText",
+            "newText",
+            "expectedEntryHash"
+          ]
+        }
+      },
+      {
+        "name": "mdzip_update_manifest",
+        "displayName": "Change MDZip Document Properties",
+        "modelDescription": "Change an existing archive's details in manifest.json: title, mode, entryPoint (the main document), description, author, language, license, version, keywords or cover. Only the fields you pass change; every other field, including ones this server doesn't know, is kept, and the modified time is updated. Pass null to remove an optional field. entryPoint must name a Markdown file in the archive. Requires expectedEntryHash: the entryHash of manifest.json from mdzip_read_text or mdzip_list_entries with includeHashes (omit it only if the archive has no manifest yet); fails with CONTENT_CONFLICT if it changed since. Returns the new manifest, its entryHash and post-write validation.",
+        "canBeReferencedInPrompt": false,
+        "toolReferenceName": "mdzUpdateManifest",
+        "icon": "$(settings-gear)",
+        "tags": [
+          "mdzip",
+          "mdz"
+        ],
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "archivePath": {
+              "type": "string",
+              "description": "Absolute or workspace-relative path to the .mdz file."
+            },
+            "expectedEntryHash": {
+              "type": "string",
+              "description": "entryHash of manifest.json from your last read."
+            },
+            "title": {
+              "type": "string",
+              "description": "Document title."
+            },
+            "mode": {
+              "type": "string",
+              "enum": [
+                "document",
+                "project"
+              ],
+              "description": "\"document\": one document, possibly split across several Markdown files. \"project\": several separate documents that link to each other."
+            },
+            "entryPoint": {
+              "type": "string",
+              "description": "Path of the Markdown document that opens first."
+            },
+            "description": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "One-sentence description, or null to remove it."
+            },
+            "author": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Author name, or null to remove it."
+            },
+            "language": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Language tag such as en or en-US, or null to remove it."
+            },
+            "license": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "SPDX license ID (for example CC-BY-4.0) or license URL, or null to remove it."
+            },
+            "version": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The document's own version (not the format's), or null to remove it."
+            },
+            "keywords": {
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": "string"
+              },
+              "description": "Keywords, or null to remove them."
+            },
+            "cover": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Archive-relative path of a cover image in the archive, or null to remove it."
+            }
+          },
+          "required": [
+            "archivePath"
           ]
         }
       },
@@ -1082,9 +1419,8 @@
     "bundle:worker": "node scripts/copy-worker-asset.mjs",
     "bundle:diff-webview": "esbuild src/webviewDiff.ts --bundle --outfile=media/diff.bundle.js --format=iife --platform=browser --minify",
     "bundle:merge-webview": "esbuild src/webviewMerge.ts --bundle --outfile=media/merge.bundle.js --format=iife --platform=browser --minify",
-    "bundle:mcp": "esbuild src/mdzMcpServer.ts --bundle --outfile=dist/mdz-mcp-server.js --format=cjs --platform=node --minify",
+    "bundle:mcp": "node scripts/copy-mcp-server.mjs",
     "test:editor": "npm --prefix ../mdzip-editor/packages/editor test",
-    "test:mcp-smoke": "npm run bundle:mcp && node tests/mcp-smoke.cjs",
     "bundle:test-document": "esbuild src/mdzDocument.ts --bundle --outfile=dist/test/mdzDocument.cjs --alias:vscode=./tests/vscode-mock.cjs --alias:jsdom=./src/jsdomStub.js --format=cjs --platform=node",
     "test:document": "npm run bundle:test-document && node --test tests/mdzDocument.test.cjs",
     "bundle:test-editor-provider": "esbuild src/mdzEditorProvider.ts --bundle --outfile=dist/test/mdzEditorProvider.cjs --alias:vscode=./tests/vscode-mock.cjs --alias:jsdom=./src/jsdomStub.js --format=cjs --platform=node",
@@ -1101,12 +1437,16 @@
     "compile:integration": "tsc -p tsconfig.integration.json",
     "watch": "esbuild src/extension.ts --bundle --outfile=dist/extension.js --external:vscode --alias:jsdom=./src/jsdomStub.js --format=cjs --platform=node --watch",
     "lint": "eslint src --ext ts",
-    "test": "npm run test:editor && npm run test:mcp-smoke && npm run test:document && npm run test:templates && npm run test:editor-provider && npm run test:stats && npm run test:linked-image && npm run test:git-blob && npm run test:merge-panel",
+    "test": "npm run test:editor && npm run test:mcp && npm run test:document && npm run test:templates && npm run test:editor-provider && npm run test:stats && npm run test:linked-image && npm run test:git-blob && npm run test:merge-panel",
     "test:integration": "npm run bundle && npm run compile:integration && node dist/integration/runTests.js",
     "bundle:test-merge-panel": "esbuild src/mdzMergePanel.ts --bundle --outfile=dist/test/mdzMergePanel.cjs --alias:vscode=./tests/vscode-mock.cjs --alias:jsdom=./src/jsdomStub.js --format=cjs --platform=node",
-    "test:merge-panel": "npm run bundle:test-merge-panel && node --test tests/mdzMergePanel.test.cjs"
+    "test:merge-panel": "npm run bundle:test-merge-panel && node --test tests/mdzMergePanel.test.cjs",
+    "test:mcp": "npm run bundle:mcp && npm run bundle:test-lm-tools && node --test tests/mcpServer.test.cjs",
+    "sync:lm-tools": "node scripts/sync-lm-tools.mjs",
+    "bundle:test-lm-tools": "esbuild src/mdzLanguageModelTools.ts --bundle --outfile=dist/test/mdzLanguageModelTools.cjs --alias:vscode=./tests/vscode-lm-mock.cjs --format=cjs --platform=node --loader:.wasm=binary"
   },
   "devDependencies": {
+    "@modelcontextprotocol/sdk": "^1.17.4",
     "@types/mocha": "^10.0.10",
     "@types/node": "^20.19.39",
     "@types/vscode": "~1.95.0",
@@ -1121,7 +1461,7 @@
     "@codemirror/view": "^6.43.15",
     "@mdzip/core-js": "^2.2.1",
     "@mdzip/editor": "^2.7.1",
-    "@modelcontextprotocol/sdk": "^1.17.4",
+    "@mdzip/mcp-server": "^0.5.0",
     "jsdom": "^29.1.1",
     "marked": "^15.0.12",
     "mermaid": "^12.2.0"

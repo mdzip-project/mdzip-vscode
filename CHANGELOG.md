@@ -1,5 +1,18 @@
 # Change Log
 
+## [1.8.0] - Unreleased
+
+### Added
+- **Four more AI tools, in the MCP server and in VS Code chat.** `mdz_edit_text` changes part of a text file without sending the whole file; `mdz_update_manifest` changes the title, mode, main document and other properties; `mdz_validate` checks an archive without changing it, for broken links and images and unused images; and `mdz_find_archives` finds `.mdz` files in a folder (in VS Code chat, the workspace folders unless the agent names one). In chat they're `mdzip_edit_text`, `mdzip_update_manifest`, `mdzip_validate` and `mdzip_find_archives`, and the two that change files ask you first.
+- **More from the existing tools.** `mdz_write_entry` can apply several writes, edits and removals in one go, all or nothing, and takes an image another tool returned as it is (`contentBlock`). `mdz_search_text` can search every `.mdz` in a folder. `mdz_create_archive` says how to open the new file. Writes also report links that point at nothing.
+
+### Changed
+- **The AI tools come from the standalone MDZip MCP server.** The extension now uses [`@mdzip/mcp-server`](https://github.com/mdzip-project/mdzip-mcp) 0.5 instead of its own copy of the tools: VS Code chat calls it directly, and the bundled MCP server (`dist/mdz-mcp-server.js`, at the same path, so existing MCP configurations keep working) is that package's server. Agents get the same tools and fixes whether they use VS Code, Claude Code, Codex or the standalone server.
+- Archive writes go to a temporary file first and then replace the archive, so a crash or full disk mid-write leaves the old archive whole. Archives over 1 GB, or files over 1 GB copied into one, are refused.
+
+### Fixed
+- **SVG images reach the model.** `mdz_read_image` and `mdz_review_document` return an SVG as its source plus a PNG rendering; before, they sent an SVG image the model couldn't view. AVIF and ICO images come back as a note with their size instead of an image the model can't view.
+
 ## [1.7.3] - 2026-12-09
 
 ### Added
