@@ -341,6 +341,11 @@ export class MdzEditorProvider implements vscode.CustomEditorProvider<MdzDocumen
     return MdzEditorProvider._instance?._documentsByUri.get(uri.toString())?.currentMarkdown;
   }
 
+  /** The open document's title from its manifest, as the editor shows it. */
+  public static documentTitle(uri: vscode.Uri): Promise<string | undefined> {
+    return MdzEditorProvider._instance?._documentsByUri.get(uri.toString())?.resolveManifestTitle() ?? Promise.resolve(undefined);
+  }
+
   public async resolveCustomEditor(
     document: MdzDocument,
     webviewPanel: vscode.WebviewPanel,

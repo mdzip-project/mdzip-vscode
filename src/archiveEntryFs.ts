@@ -4,6 +4,7 @@ import * as vscode from 'vscode';
 import { MdzArchiveCore } from '@mdzip/core-js';
 import { MdzEditorProvider } from './mdzEditorProvider';
 import { readArchiveBytes } from './mdzBytes';
+import { MANIFEST_PATH, checkManifestEntryText, replaceZipEntry } from './manifestEntry';
 
 // A file system for the files inside an .mdz, so any VS Code editor can open
 // one: draw.io for a .drawio.svg, the PDF viewer for a .pdf, the text editor
@@ -152,10 +153,58 @@ export class ArchiveEntryFileSystem implements vscode.FileSystemProvider {
     const exists = archive.hasEntry(entryPath);
     if (!exists && !options.create) throw vscode.FileSystemError.FileNotFound(uri);
     if (exists && !options.overwrite) throw vscode.FileSystemError.FileExists(uri);
-    const { blob } = await MdzArchiveCore.updateFiles(bytes, [{ path: entryPath, content }]);
-    await vscode.workspace.fs.writeFile(archiveUri, new Uint8Array(await blob.arrayBuffer()));
+    let next: Uint8Array;
+    let warnings: string[] = [];
+    if (entryPath === MANIFEST_PATH) {
+      ({ next, warnings } = await this.manifestBytes(archive, bytes, content));
+    } else {
+      const { blob } = await MdzArchiveCore.updateFiles(bytes, [{ path: entryPath, content }]);
+      next = new Uint8Array(await blob.arrayBuffer());
+    }
+    await vscode.workspace.fs.writeFile(archiveUri, next);
     this.cache.delete(archiveUri.toString());
     this.emitter.fire([{ type: exists ? vscode.FileChangeType.Changed : vscode.FileChangeType.Created, uri }]);
+    if (warnings.length) {
+      void vscode.window.showWarningMessage(`Saved manifest.json, but ${warnings.join('; ')}.`);
+    }
+  }
+
+  /**
+   * The archive with manifest.json holding exactly `content`: not reformatted
+   * or timestamped, as core-js's updateFiles would. Refuses text that isn't a
+   * JSON object, and asks before writing an invalid critical field.
+   */
+  private async manifestBytes(archive: MdzArchiveCore, bytes: Uint8Array, content: Uint8Array): Promise<{ next: Uint8Array; warnings: string[] }> {
+    let text: string;
+    try {
+      text = new TextDecoder('utf-8', { fatal: true }).decode(content);
+    } catch {
+      throw vscode.FileSystemError.Unavailable('manifest.json was not saved: it is not UTF-8 text.');
+    }
+    const check = checkManifestEntryText(text, archive.listPaths());
+    if (check.error) {
+      throw vscode.FileSystemError.Unavailable(`Not saved: ${check.error}. Fix it and save again.`);
+    }
+    if (check.critical) {
+      const choice = await vscode.window.showWarningMessage(
+        `Save manifest.json with an invalid value? ${check.critical}.`,
+        { modal: true, detail: 'MDZip apps may refuse to open the archive, or open the wrong document, and other changes to it will fail until this is fixed.' },
+        'Save Anyway'
+      );
+      if (choice !== 'Save Anyway') throw vscode.FileSystemError.Unavailable(`manifest.json was not saved: ${check.critical}.`);
+    }
+    let next: Uint8Array;
+    try {
+      next = replaceZipEntry(bytes, MANIFEST_PATH, content);
+    } catch (error) {
+      throw vscode.FileSystemError.Unavailable(`manifest.json was not saved: ${error instanceof Error ? error.message : String(error)}.`);
+    }
+    // Never write an archive that doesn't read back as written.
+    const written = await MdzArchiveCore.open(next).then((a) => a.readBytes(MANIFEST_PATH)).catch(() => undefined);
+    if (!written || Buffer.compare(Buffer.from(written), Buffer.from(content)) !== 0) {
+      throw vscode.FileSystemError.Unavailable('manifest.json was not saved: the archive could not be updated safely.');
+    }
+    return { next, warnings: check.warnings };
   }
 
   // Watching: a change to the archive on disk is reported as a change to the watched entry,
@@ -216,13 +265,29 @@ export function registerArchiveEntryFileSystem(context: vscode.ExtensionContext)
       if (!entryPath) {
         const archive = await MdzArchiveCore.open(new Uint8Array(await readArchiveBytes(archiveUri)));
         const choice = await vscode.window.showQuickPick(
-          archive.listPaths().filter((p) => p !== 'manifest.json').map((p) => ({ label: p.split('/').pop() ?? p, description: p, path: p })),
+          archive.listPaths().map((p) => ({ label: p.split('/').pop() ?? p, description: p, path: p })),
           { placeHolder: 'Open a file from the archive in a VS Code editor' }
         );
         entryPath = choice?.path;
       }
       if (!entryPath) return;
       await vscode.commands.executeCommand('vscode.open', archiveEntryUri(archiveUri, entryPath));
+    }),
+    // Opens manifest.json in VS Code's JSON editor, checked against the bundled
+    // manifest schema (package.json jsonValidation).
+    vscode.commands.registerCommand('mdzip.editManifest', async (archiveArg?: vscode.Uri) => {
+      let archiveUri = archiveArg instanceof vscode.Uri ? archiveArg : activeArchiveUri();
+      if (!archiveUri) {
+        const picked = await vscode.window.showOpenDialog({ filters: { MDZip: ['mdz'] }, canSelectMany: false, openLabel: 'Choose archive' });
+        archiveUri = picked?.[0];
+      }
+      if (!archiveUri) return;
+      const archive = await MdzArchiveCore.open(new Uint8Array(await readArchiveBytes(archiveUri)));
+      if (!archive.hasEntry(MANIFEST_PATH)) {
+        void vscode.window.showInformationMessage(`${archiveUri.path.split('/').pop()} has no manifest.json.`);
+        return;
+      }
+      await vscode.commands.executeCommand('vscode.open', archiveEntryUri(archiveUri, MANIFEST_PATH));
     })
   );
 }

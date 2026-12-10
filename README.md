@@ -104,7 +104,8 @@ Right-click a file in the MDZip editor's file tree and choose **Open in VS Code 
 - a draw.io diagram (`.drawio.svg`, `.drawio`) in the [Draw.io Integration](https://marketplace.visualstudio.com/items?itemName=hediet.vscode-drawio) extension;
 - a `.pdf` in a PDF viewer extension, such as [vscode-pdf](https://marketplace.visualstudio.com/items?itemName=tomoki1207.pdf);
 - the document's Markdown (`.md`) in the text editor, or in another Markdown editor extension you've installed: right-click the tab and choose **Reopen Editor With...**, or make it the default for `*.md` with the `workbench.editorAssociations` setting;
-- a `.json`, `.csv` or `.svg` in the text editor, and images in the image preview.
+- a `.json`, `.csv` or `.svg` in the text editor, and images in the image preview;
+- the archive's `manifest.json` in the JSON editor, checked against the MDZip manifest schema. **MDZip: Edit Manifest as JSON** opens it directly; it's also in the MDZip editor's **...** menu and an `.mdz` file's Explorer menu. Custom fields are saved exactly as you write them. JSON that doesn't parse isn't saved, and an invalid `entryPoint` or `spec.version` asks first.
 
 The **MDZip Contents** view in the Explorer sidebar does the same with one click: while an `.mdz` is open in the MDZip editor, or one of its files is open in another editor, it lists the archive's files (the main document first) and opens the one you click. It follows the active tab and refreshes when the archive changes on disk.
 
@@ -173,6 +174,7 @@ Open **Settings** and search for `mdzip`, or add these to `settings.json`:
 - `MDZip: Enable Workspace Agent Instructions`
 - `MDZip: Extract to Folder`
 - `MDZip: Open File from Archive`
+- `MDZip: Edit Manifest as JSON`
 
 ## Documentation
 
