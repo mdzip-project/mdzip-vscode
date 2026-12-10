@@ -12,6 +12,18 @@ import * as vscode from 'vscode';
 interface MdzipTestApi {
   hasDocument(uri: vscode.Uri): boolean;
   simulateWebviewChange(uri: vscode.Uri, bytes: Uint8Array): void;
+  documentTitle(uri: vscode.Uri): Promise<string | undefined>;
+}
+
+async function waitFor<T>(read: () => T | Promise<T>, done: (value: T) => boolean, what: string, ms = 15_000): Promise<T> {
+  const deadline = Date.now() + ms;
+  let value = await read();
+  while (!done(value) && Date.now() < deadline) {
+    await new Promise((r) => setTimeout(r, 100));
+    value = await read();
+  }
+  assert.ok(done(value), `timed out waiting for ${what}`);
+  return value;
 }
 
 const FIXTURE = path.resolve(__dirname, '../../tests/integration/fixture/archive-entries.mdz');
@@ -73,7 +85,8 @@ suite('MDZip archive entries in VS Code editors', () => {
     await vscode.commands.executeCommand('workbench.action.revertAndCloseActiveEditor');
     await vscode.commands.executeCommand('workbench.action.closeAllEditors');
     try { fs.chmodSync(archivePath, 0o666); } catch { /* already gone */ }
-    fs.rmSync(tmpDir, { recursive: true, force: true });
+    // Windows can hold the folder briefly after an MDZip editor on the archive closes.
+    fs.rmSync(tmpDir, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
   });
 
   test('the open command shows the entry under its own name, with the archive as its parent folder', async () => {
@@ -130,6 +143,62 @@ suite('MDZip archive entries in VS Code editors', () => {
     assert.strictEqual(saved, false, 'save refused');
     assert.strictEqual(sha(fs.readFileSync(archivePath)), archiveBefore, 'archive untouched');
     await vscode.commands.executeCommand('workbench.action.revertAndCloseActiveEditor');
+  });
+
+  test('Edit Manifest as JSON opens manifest.json in the JSON editor and saves exactly the text written', async () => {
+    await vscode.commands.executeCommand('mdzip.editManifest', archiveUri);
+    const document = vscode.window.activeTextEditor?.document;
+    assert.ok(document, 'no editor opened');
+    assert.strictEqual(document.uri.path, '/entries.mdz/manifest.json');
+    assert.strictEqual(document.languageId, 'json');
+    const before = await readEntries(archivePath);
+
+    const text = '{\n  "spec": { "name": "mdzip-spec", "version": "1.2.0" },\n  "title": "Entries",\n  "entryPoint": "index.md",\n  "x-review":   { "owner": "kim", "due": [2026, 12] }\n}\n';
+    await replaceAll(document, text);
+    assert.strictEqual(await document.save(), true);
+
+    const after = await readEntries(archivePath);
+    assert.strictEqual(Buffer.from(after.get('manifest.json')!).toString('utf8'), text);
+    for (const [entryPath, bytes] of before) {
+      if (entryPath !== 'manifest.json') assert.strictEqual(sha(after.get(entryPath)!), sha(bytes), `${entryPath} changed`);
+    }
+    // Reopened, the custom field is still there as written.
+    const reread = await vscode.workspace.fs.readFile(document.uri);
+    assert.strictEqual(Buffer.from(reread).toString('utf8'), text);
+  });
+
+  test('manifest.json that does not parse is not written', async () => {
+    await vscode.commands.executeCommand('mdzip.editManifest', archiveUri);
+    const document = vscode.window.activeTextEditor!.document;
+    const archiveBefore = sha(fs.readFileSync(archivePath));
+    await replaceAll(document, '{ "title": "broken", }');
+    assert.strictEqual(await document.save(), false, 'save refused');
+    assert.strictEqual(sha(fs.readFileSync(archivePath)), archiveBefore, 'archive untouched');
+  });
+
+  test('manifest.json is checked against the bundled manifest schema', async () => {
+    await vscode.commands.executeCommand('mdzip.editManifest', archiveUri);
+    const document = vscode.window.activeTextEditor!.document;
+    await replaceAll(document, '{\n  "spec": { "version": "1.2.0" },\n  "entryPoint": "index.md",\n  "title": 7\n}\n');
+    const diagnostics = await waitFor(
+      () => vscode.languages.getDiagnostics(document.uri),
+      (list) => list.some((d) => d.range.start.line === 3),
+      'a schema diagnostic on "title"'
+    );
+    assert.ok(diagnostics.some((d) => /string/i.test(d.message)), diagnostics.map((d) => d.message).join('; '));
+  });
+
+  test('an MDZip editor open on the archive reloads with the new manifest title', async () => {
+    const api = vscode.extensions.getExtension<MdzipTestApi>('mdzip-project.mdzip-vscode')!.exports;
+    await vscode.commands.executeCommand('vscode.openWith', archiveUri, 'mdzip.mdzEditor');
+    await waitFor(() => api.hasDocument(archiveUri), Boolean, 'the MDZip editor');
+    assert.strictEqual(await api.documentTitle(archiveUri), 'Entries');
+
+    await vscode.commands.executeCommand('mdzip.editManifest', archiveUri);
+    const document = vscode.window.activeTextEditor!.document;
+    await replaceAll(document, document.getText().replace('"title": "Entries"', '"title": "Renamed in JSON"'));
+    assert.strictEqual(await document.save(), true);
+    await waitFor(() => api.documentTitle(archiveUri), (title) => title === 'Renamed in JSON', 'the editor to reload');
   });
 
   test('entries of a read-only archive are read-only', async () => {

@@ -795,6 +795,12 @@
         }
       }
     ],
+    "jsonValidation": [
+      {
+        "fileMatch": "mdzip-entry://*/*/manifest.json",
+        "url": "./schema/manifest-1.2.0.schema.json"
+      }
+    ],
     "languages": [
       {
         "id": "mdzip",
@@ -846,6 +852,10 @@
       {
         "command": "mdzip.openArchiveEntry",
         "title": "MDZip: Open File from Archive"
+      },
+      {
+        "command": "mdzip.editManifest",
+        "title": "MDZip: Edit Manifest as JSON"
       },
       {
         "command": "mdzip.newFile",
@@ -1114,6 +1124,9 @@
         },
         {
           "command": "mdzip.addAgentsGuide"
+        },
+        {
+          "command": "mdzip.editManifest"
         }
       ],
       "explorer/context": [
@@ -1168,6 +1181,11 @@
           "group": "1_mdzip@16"
         },
         {
+          "command": "mdzip.editManifest",
+          "when": "resourceExtname == .mdz",
+          "group": "1_mdzip@16"
+        },
+        {
           "command": "mdzip.convertFolderToMdz",
           "when": "explorerResourceIsFolder",
           "group": "1_mdzip@17"
@@ -1203,6 +1221,11 @@
           "command": "mdzip.compareMarkdownWithFile",
           "when": "activeCustomEditorId == mdzip.mdCompare",
           "group": "1_compare@3"
+        },
+        {
+          "command": "mdzip.editManifest",
+          "when": "activeCustomEditorId == mdzip.mdzEditor",
+          "group": "2_mdzip@1"
         }
       ],
       "editor/title/context": [
@@ -1433,11 +1456,13 @@
     "test:git-blob": "npm run bundle:test-git-blob && node --test tests/gitBlob.test.cjs",
     "bundle:test-templates": "esbuild src/mdzTemplates.ts --bundle --outfile=dist/test/mdzTemplates.cjs --alias:vscode=./tests/vscode-mock.cjs --alias:jsdom=./src/jsdomStub.js --format=cjs --platform=node",
     "test:templates": "npm run bundle:test-templates && node --test tests/mdzTemplates.test.cjs",
+    "bundle:test-manifest-entry": "esbuild src/manifestEntry.ts --bundle --outfile=dist/test/manifestEntry.cjs --format=cjs --platform=node",
+    "test:manifest-entry": "npm run bundle:test-manifest-entry && node --test tests/manifestEntry.test.cjs",
     "compile": "tsc -p ./",
     "compile:integration": "tsc -p tsconfig.integration.json",
     "watch": "esbuild src/extension.ts --bundle --outfile=dist/extension.js --external:vscode --alias:jsdom=./src/jsdomStub.js --format=cjs --platform=node --watch",
     "lint": "eslint src --ext ts",
-    "test": "npm run test:editor && npm run test:mcp && npm run test:document && npm run test:templates && npm run test:editor-provider && npm run test:stats && npm run test:linked-image && npm run test:git-blob && npm run test:merge-panel",
+    "test": "npm run test:editor && npm run test:mcp && npm run test:document && npm run test:templates && npm run test:editor-provider && npm run test:stats && npm run test:linked-image && npm run test:git-blob && npm run test:merge-panel && npm run test:manifest-entry",
     "test:integration": "npm run bundle && npm run compile:integration && node dist/integration/runTests.js",
     "bundle:test-merge-panel": "esbuild src/mdzMergePanel.ts --bundle --outfile=dist/test/mdzMergePanel.cjs --alias:vscode=./tests/vscode-mock.cjs --alias:jsdom=./src/jsdomStub.js --format=cjs --platform=node",
     "test:merge-panel": "npm run bundle:test-merge-panel && node --test tests/mdzMergePanel.test.cjs",
