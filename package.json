@@ -1459,7 +1459,7 @@
   },
   "dependencies": {
     "@codemirror/view": "^6.43.15",
-    "@mdzip/core-js": "^2.2.1",
+    "@mdzip/core-js": "^2.3.0",
     "@mdzip/editor": "^2.7.1",
     "@mdzip/mcp-server": "^0.5.0",
     "jsdom": "^29.1.1",

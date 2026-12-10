@@ -57,3 +57,14 @@ test('an unterminated --- block (no closing ---) is not treated as frontmatter',
   assert.equal(result.includeAgents, undefined);
   assert.equal(result.body, source);
 });
+
+test('the default AGENTS.md is the @mdzip/core-js guide, naming this extension and its MCP commands', async () => {
+  const { agentsGuideText, agentsMdAsset } = require('../dist/test/mdzTemplates.cjs');
+  const guide = agentsGuideText();
+  assert.match(guide, /\*\*Note for humans:\*\* The \[MDZip VS Code extension\]\(https:\/\/marketplace\.visualstudio\.com\/items\?itemName=mdzip-project\.mdzip-vscode\) added this file automatically/);
+  assert.match(guide, /`MDZip: Enable Workspace MCP Server`/);
+  assert.doesNotMatch(guide, /\{\{/);
+  const asset = await agentsMdAsset();
+  assert.equal(asset.archivePath, 'AGENTS.md');
+  assert.equal(new TextDecoder().decode(asset.fileBytes), guide);
+});

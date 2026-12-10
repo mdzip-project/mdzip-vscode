@@ -11,6 +11,7 @@ import {
   type NewArchiveAsset,
 } from '@mdzip/editor';
 import { MdzEditorProvider } from './mdzEditorProvider';
+import { AGENTS_GUIDE_PATH, agentsGuideMarkdown } from '@mdzip/core-js';
 
 type TemplateKind = 'builtin' | 'markdown' | 'mdz' | 'folder';
 
@@ -439,14 +440,23 @@ export function parseTemplateFrontmatter(source: string): { body: string; includ
   return { body: source.slice(match[0].length), includeAgents };
 }
 
-/** The default `AGENTS.md` bundled into every newly created .mdz archive, telling
- * agents without native MDZip support how to consume this file safely — in
- * particular, to prefer the MDZip MCP server (for reads and writes, not just
- * writes) over extracting the archive or hand-editing it with generic ZIP tools. */
-export async function agentsMdAsset(context: vscode.ExtensionContext): Promise<NewArchiveAsset> {
-  const uri = vscode.Uri.joinPath(context.extensionUri, 'media', 'templates', 'embedded-agent-guide.md');
-  const fileBytes = await vscode.workspace.fs.readFile(uri);
-  return { archivePath: 'AGENTS.md', fileBytes };
+/** The default `AGENTS.md` for every newly created .mdz archive: the standard guide
+ * from `@mdzip/core-js`, telling agents without native MDZip support how to consume
+ * this file safely — in particular, to prefer the MDZip MCP server (for reads and
+ * writes, not just writes) over extracting the archive or hand-editing it with generic
+ * ZIP tools. Its note for humans names this extension, and it points to the
+ * extension's MCP setup commands. */
+export function agentsGuideText(): string {
+  return agentsGuideMarkdown({
+    addedBy:
+      'The [MDZip VS Code extension](https://marketplace.visualstudio.com/items?itemName=mdzip-project.mdzip-vscode) added this file automatically when this archive was created',
+    mcpSetupHint:
+      'If you are working inside VS Code and the MDZip extension is installed, its commands `MDZip: Enable Workspace MCP Server` and `MDZip: Copy MCP Server Config Snippet` can wire one up.',
+  });
+}
+
+export async function agentsMdAsset(_context?: vscode.ExtensionContext): Promise<NewArchiveAsset> {
+  return { archivePath: AGENTS_GUIDE_PATH, fileBytes: new TextEncoder().encode(agentsGuideText()) };
 }
 
 /** A short, human-facing `README.md`: what `.mdz` is and how to open one without

@@ -10,6 +10,8 @@
 - **The AI tools come from the standalone MDZip MCP server.** The extension now uses [`@mdzip/mcp-server`](https://github.com/mdzip-project/mdzip-mcp) 0.5 instead of its own copy of the tools: VS Code chat calls it directly, and the bundled MCP server (`dist/mdz-mcp-server.js`, at the same path, so existing MCP configurations keep working) is that package's server. Agents get the same tools and fixes whether they use VS Code, Claude Code, Codex or the standalone server.
 - Archive writes go to a temporary file first and then replace the archive, so a crash or full disk mid-write leaves the old archive whole. Archives over 1 GB, or files over 1 GB copied into one, are refused.
 
+- The `AGENTS.md` added to new archives is now the standard guide from `@mdzip/core-js` 2.3, shared with MDZip's other apps. It still names this extension and its MCP setup commands, and it lists `mdz_edit_text` among the write tools.
+
 ### Fixed
 - **SVG images reach the model.** `mdz_read_image` and `mdz_review_document` return an SVG as its source plus a PNG rendering; before, they sent an SVG image the model couldn't view. AVIF and ICO images come back as a note with their size instead of an image the model can't view.
 
