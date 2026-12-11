@@ -181,7 +181,7 @@ test('.mdz save writes webview bytes, not original archive', async () => {
   doc.dispose();
 });
 
-test('serialized .mdz workspace identifies packaged images missing from markdown', async () => {
+test('serialized .mdz workspace skips the unused-image scan (it read every document on each open)', async () => {
   const { buildNewArchiveBytesWithTitle } = await import('@mdzip/editor');
   const markdown = [
     '# Images',
@@ -204,10 +204,8 @@ test('serialized .mdz workspace identifies packaged images missing from markdown
   const doc = await MdzDocument.create(fakeUri('/doc.mdz'));
   const workspace = await doc.getSerializedWorkspace();
 
-  assert.deepEqual(
-    workspace.orphanedAssets.orphanedAssetPaths,
-    ['images/unused-five.png', 'images/unused-four.png']
-  );
+  // The MDZip Contents view marks unused images; the editor no longer needs the scan.
+  assert.equal(workspace.orphanedAssets, undefined);
   doc.dispose();
 });
 
@@ -456,5 +454,26 @@ test('#18: markdown (.md) documents get the same protection', async () => {
   externalWrite('/h.md', enc('# Theirs\n'));
   await assert.rejects(doc.save(), MdzDiskConflictError);
   assert.equal(new TextDecoder().decode(diskRead('/h.md')), '# Theirs\n');
+  doc.dispose();
+});
+
+test('serialized .md workspace resolves images of a document inside an archive (mdzip-entry:)', async () => {
+  // A document opened from the MDZip Contents view has an mdzip-entry: URI; its
+  // relative images are the archive's other entries, read through the same
+  // file system (#37). Before, only file: documents got their images.
+  const vscode = require('./vscode-mock.cjs');
+  const imageBytes = Uint8Array.from([0x89, 0x50, 0x4e, 0x47]);
+  seedFs({
+    '/test.mdz/chapters/one.md': '![cover](../images/cover%20art.png)\n',
+    '/test.mdz/images/cover art.png': imageBytes,
+  });
+  const uri = vscode.Uri.from({ scheme: 'mdzip-entry', authority: 'abc', path: '/test.mdz/chapters/one.md' });
+  const doc = await MdzDocument.create(uri);
+  const workspace = await doc.getSerializedWorkspace();
+  const found = workspace.assets.filter((asset) => typeof asset.dataUri === 'string' && asset.dataUri.startsWith('data:image/png'));
+  assert.deepEqual(found.map((asset) => asset.path), ['../images/cover art.png']);
+  // The editor's asset cache needs a mimeType on every asset (it threw without one).
+  assert.equal(found[0].mimeType, 'image/png');
+  assert.equal(found[0].byteSize, imageBytes.byteLength);
   doc.dispose();
 });
