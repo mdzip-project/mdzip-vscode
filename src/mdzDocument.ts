@@ -214,11 +214,10 @@ export class MdzDocument implements vscode.CustomDocument {
   public async getSerializedWorkspace(): Promise<object> {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const workspace = this._service.snapshot().workspace as any;
-    const orphanedAssets = this._sourceFormat === 'mdz'
-      // Every Markdown file, not just the entry point: an image used only by a
-      // second document is in use (the contents pane offers to delete orphans).
-      ? await MdzArchiveCore.findOrphanedAssets(this.currentArchiveBytes(), { scanMode: 'all-markdown' })
-      : undefined;
+    // No unused-image (orphan) analysis here: it read every document of the
+    // archive on each open (seconds on a large one, holding up everything the
+    // extension serves meanwhile), and only the editor's own contents pane
+    // used it. The MDZip Contents view marks unused images instead.
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const assets = await Promise.all((workspace.assets as any[]).map(async (asset: any) => {
       // Strip the JSZip-backed closure functions; keep all plain data fields (including
@@ -238,9 +237,12 @@ export class MdzDocument implements vscode.CustomDocument {
       return plain;
     });
 
-    // For plain .md files, include relative disk images as synthetic assets so the webview
+    // For plain .md files, include relative images as synthetic assets so the webview
     // can render them. The browser-side webview cannot load local files directly.
-    const diskAssets = this._sourceFormat === 'markdown' && this.uri.scheme === 'file'
+    // Also for a document inside an archive (mdzip-entry:, opened from the MDZip
+    // Contents view; the scheme of archiveEntryFs.ts, not imported to avoid a cycle):
+    // its images are the archive's other entries.
+    const diskAssets = this._sourceFormat === 'markdown' && (this.uri.scheme === 'file' || this.uri.scheme === 'mdzip-entry')
       ? await this._loadRelativeDiskImages(this._service.snapshot().currentText)
       : [];
 
@@ -250,12 +252,17 @@ export class MdzDocument implements vscode.CustomDocument {
       ...workspace,
       documents,
       assets: [...assets, ...diskAssets],
-      ...(orphanedAssets ? { orphanedAssets } : {}),
     };
   }
 
   private async _loadRelativeDiskImages(markdown: string): Promise<object[]> {
     const docDir = path.dirname(this.uri.fsPath);
+    // A file on disk resolves with path.resolve; one inside an archive against its
+    // own URI, so its images are read from the archive's other entries.
+    const inArchive = this.uri.scheme !== 'file';
+    const imageUri = (relPath: string): vscode.Uri => inArchive
+      ? vscode.Uri.joinPath(this.uri, '..', relPath.replace(/\\/g, '/'))
+      : vscode.Uri.file(path.resolve(docDir, relPath.replace(/\//g, path.sep)));
     const relPaths = new Set<string>();
 
     // MdzArchiveCore.extractImageReferences is the one canonical scan for both
@@ -275,14 +282,15 @@ export class MdzDocument implements vscode.CustomDocument {
 
     const results: object[] = [];
     await Promise.all([...relPaths].map(async (relPath) => {
-      const absPath = path.resolve(docDir, relPath.replace(/\//g, path.sep));
       try {
-        const bytes = await vscode.workspace.fs.readFile(vscode.Uri.file(absPath));
+        const bytes = await vscode.workspace.fs.readFile(imageUri(relPath));
         const archivePath = relPath.replace(/\\/g, '/');
         const ext = path.extname(archivePath).toLowerCase();
         const mime = ({ '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.svg': 'image/svg+xml', '.webp': 'image/webp' } as Record<string, string>)[ext] ?? 'image/png';
         const dataUri = `data:${mime};base64,${Buffer.from(bytes).toString('base64')}`;
-        results.push({ path: archivePath, kind: 'image', dataUri });
+        // mimeType is required: the editor's asset cache reads it for every image
+        // (a missing one threw and left every relative picture broken).
+        results.push({ path: archivePath, kind: 'image', mimeType: mime, byteSize: bytes.byteLength, dataUri });
       } catch { /* file not found or unreadable — skip */ }
     }));
     return results;

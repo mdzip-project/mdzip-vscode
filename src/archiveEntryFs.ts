@@ -63,7 +63,7 @@ export function parseArchiveEntryUri(uri: vscode.Uri): { archiveUri: vscode.Uri;
  * VS Code doesn't report a read-only file's permissions on Windows, so a file
  * on disk is checked directly, as the MDZip editor does (mdzDocument.ts).
  */
-async function isReadonlyArchive(archiveUri: vscode.Uri, stat: vscode.FileStat): Promise<boolean> {
+export async function isReadonlyArchive(archiveUri: vscode.Uri, stat: vscode.FileStat): Promise<boolean> {
   if (stat.permissions === vscode.FilePermission.Readonly) return true;
   if (vscode.workspace.fs.isWritableFileSystem(archiveUri.scheme) === false) return true;
   if (archiveUri.scheme !== 'file') return false;

@@ -107,6 +107,17 @@ export class MdzEditorProvider implements vscode.CustomEditorProvider<MdzDocumen
 
   private static readonly _pendingReveals = new Map<string, { type: 'revealEntry'; path: string; anchor?: string }>();
 
+  // The document each open archive shows in its MDZip editor, so the MDZip
+  // Contents view can select it (as Obsidian's archive pane does).
+  private static readonly _currentEntries = new Map<string, string>();
+  private static readonly _currentEntryEmitter = new vscode.EventEmitter<{ uri: vscode.Uri; path: string }>();
+  public static readonly onDidChangeCurrentEntry = MdzEditorProvider._currentEntryEmitter.event;
+
+  /** The entry the MDZip editor on `uri` shows, if one is open and has loaded. */
+  public static currentEntry(uri: vscode.Uri): string | undefined {
+    return MdzEditorProvider._currentEntries.get(uri.toString());
+  }
+
   /** Close all open MDZip custom-editor panes for a given URI. */
   public static async closeAllEditorsForUri(uri: vscode.Uri): Promise<void> {
     await MdzEditorProvider._instance?._closeAllEditorsForUri(uri);
@@ -364,6 +375,17 @@ export class MdzEditorProvider implements vscode.CustomEditorProvider<MdzDocumen
   /** The open document's title from its manifest, as the editor shows it. */
   public static documentTitle(uri: vscode.Uri): Promise<string | undefined> {
     return MdzEditorProvider._instance?._documentsByUri.get(uri.toString())?.resolveManifestTitle() ?? Promise.resolve(undefined);
+  }
+
+  /** Paths of the assets sent to the webview with their bytes. Used by integration tests. */
+  public static async documentImagePaths(uri: vscode.Uri): Promise<string[] | undefined> {
+    const doc = MdzEditorProvider._instance?._documentsByUri.get(uri.toString());
+    if (!doc) return undefined;
+    const workspace = await doc.getSerializedWorkspace() as { assets?: { path: string; dataUri?: string; mimeType?: string }[] };
+    // Only assets the editor can use: a data: URI and a mimeType (its asset cache needs both).
+    return (workspace.assets ?? [])
+      .filter((a) => typeof a.dataUri === 'string' && a.dataUri.startsWith('data:') && typeof a.mimeType === 'string' && a.mimeType.startsWith('image/'))
+      .map((a) => a.path).sort();
   }
 
   public async resolveCustomEditor(
@@ -689,6 +711,13 @@ export class MdzEditorProvider implements vscode.CustomEditorProvider<MdzDocumen
           if (document.currentPathType === 'binary') {
             await this._openArchivePathWithDefaultViewer(document, message.path);
           }
+          break;
+
+        case 'currentDocument':
+          if (typeof message.path !== 'string' || document.sourceFormat !== 'mdz') return;
+          if (MdzEditorProvider._currentEntries.get(document.uri.toString()) === message.path) return;
+          MdzEditorProvider._currentEntries.set(document.uri.toString(), message.path);
+          MdzEditorProvider._currentEntryEmitter.fire({ uri: document.uri, path: message.path });
           break;
 
         case 'documentStats': {
@@ -1203,6 +1232,7 @@ export class MdzEditorProvider implements vscode.CustomEditorProvider<MdzDocumen
     if (set.size === 0) {
       this._panelsByDocument.delete(key);
       this._documentsByUri.delete(key);
+      MdzEditorProvider._currentEntries.delete(key);
     }
   }
 
@@ -2003,6 +2033,7 @@ interface WebviewMessage {
     | 'openPath'
     | 'openExternalLink'
     | 'documentStats'
+    | 'currentDocument'
     | 'scrollSync'
     | 'modeChanged'
     | 'openSideBySide'

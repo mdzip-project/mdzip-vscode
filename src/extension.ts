@@ -290,6 +290,10 @@ export interface MdzipTestApi {
   documentMarkdown(uri: vscode.Uri): string | undefined;
   /** The open document's title from its manifest, or undefined if it isn't open or has none. */
   documentTitle(uri: vscode.Uri): Promise<string | undefined>;
+  /** Paths of the assets the editor would send the webview with their bytes (data: URIs). */
+  documentImagePaths(uri: vscode.Uri): Promise<string[] | undefined>;
+  /** The entry the MDZip editor on an archive shows (MDZip Contents view selection). */
+  currentEntry(uri: vscode.Uri): string | undefined;
   /** Run an MCP tool in-process, through @mdzip/mcp-server, the same code as the bundled MCP server. */
   runMcpTool(name: string, args: Record<string, unknown>): Promise<ToolResult>;
   /** The user-profile mcp.json path `mdzip.enableUserMcp` writes to. For integration tests only. */
@@ -1610,6 +1614,8 @@ export function activate(context: vscode.ExtensionContext): MdzipTestApi {
     simulateManifestChange(uri, manifest) { return MdzEditorProvider.simulateManifestChange(uri, manifest); },
     documentMarkdown(uri) { return MdzEditorProvider.documentMarkdown(uri); },
     documentTitle(uri) { return MdzEditorProvider.documentTitle(uri); },
+    documentImagePaths(uri) { return MdzEditorProvider.documentImagePaths(uri); },
+    currentEntry(uri) { return MdzEditorProvider.currentEntry(uri); },
     runMcpTool(name, args) { return callTool(name, args); },
     getUserMcpConfigPath() { return getUserMcpConfigUri(context).fsPath; },
     runClaudeMcpRepairCheck() { return maybeRepairClaudeMcpConfig(context); },

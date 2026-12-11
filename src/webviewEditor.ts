@@ -603,6 +603,7 @@ window.addEventListener('message', (event: MessageEvent<OpenWorkspaceMessage | O
   if (message?.type !== 'openWorkspace' && message?.type !== 'openWorkspaceDirect') {
     return;
   }
+  lastReportedPath = null;
 
   hasOpenedWorkspace = true;
   const isFirst = !editor;
@@ -755,6 +756,14 @@ new MutationObserver(() => {
 // entirely when the counted text hasn't changed.
 const STATS_DEBOUNCE_MS = 200;
 let statsTimer: number | undefined;
+// The document shown, so the MDZip Contents view can select it. Sent only when it changes.
+let lastReportedPath: string | null = null;
+function reportCurrentDocument(snapshot: MdzipWorkspaceSnapshot): void {
+  if (snapshot.sourceFormat !== 'mdz' || !snapshot.currentPath || snapshot.currentPath === lastReportedPath) return;
+  lastReportedPath = snapshot.currentPath;
+  vscode.postMessage({ type: 'currentDocument', path: snapshot.currentPath });
+}
+
 let lastStatsSource: string | null = null; // source format + entry path
 let lastStatsText: string | null = null;
 
@@ -813,9 +822,13 @@ function createEditor(
   return new MdzipWorkspaceView(rootElement, {
     controls: {
       preset: 'hosted-editor',
-      navigation: isMdz,
+      // No contents pane: the MDZip Contents view in VS Code's sidebar lists,
+      // manages and opens an archive's files (and marks unused images), and
+      // shows documents and manifest.json in this editor.
+      navigation: false,
       title: isMdz,
-      orphanActions: isMdz,
+      // Unused images are marked and removed in the MDZip Contents view.
+      orphanActions: false,
       // VS Code's webview host already provides find-in-page (Ctrl+F) over
       // the rendered content, so the editor's own search button would be
       // redundant here.
@@ -890,6 +903,7 @@ function createEditor(
     },
     onSnapshotChanged: (snapshot) => {
       scheduleStatsReport(snapshot);
+      reportCurrentDocument(snapshot);
     },
     onConversionRequested: handleConversionRequested,
     onFailed: (error) => {

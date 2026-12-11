@@ -149,11 +149,54 @@ const TabInputCustom = (global.__vscodeMockTabInputCustom = global.__vscodeMockT
     }
   });
 
+const TabInputText = (global.__vscodeMockTabInputText = global.__vscodeMockTabInputText
+  ?? class TabInputText {
+    constructor(uri) {
+      this.uri = uri;
+    }
+  });
+
 const tabListeners = (global.__vscodeMockTabListeners = global.__vscodeMockTabListeners ?? new Set());
 global.__vscodeMockFireTabChange = () => {
   for (const listener of [...tabListeners]) listener();
 };
 global.__vscodeMockStatusBarItems = global.__vscodeMockStatusBarItems ?? [];
+
+async function mockPrompt(kind, options) {
+  (global.__vscodeMockPrompts = global.__vscodeMockPrompts ?? []).push({ kind, ...options });
+  const answers = global.__vscodeMockAnswers ?? [];
+  // Errors and notifications don't take an answer from the queue.
+  if (kind === 'error' || kind === 'info') return undefined;
+  const answer = answers.shift();
+  return typeof answer === 'function' ? answer({ kind, ...options }) : answer;
+}
+
+class DataTransferItem {
+  constructor(value) {
+    this.value = value;
+  }
+  async asString() {
+    return typeof this.value === 'string' ? this.value : JSON.stringify(this.value);
+  }
+  asFile() {
+    return undefined;
+  }
+}
+
+class DataTransfer {
+  constructor() {
+    this.items = new Map();
+  }
+  get(mime) {
+    return this.items.get(mime);
+  }
+  set(mime, item) {
+    this.items.set(mime, item);
+  }
+  [Symbol.iterator]() {
+    return this.items[Symbol.iterator]();
+  }
+}
 
 const window = {
   createStatusBarItem(id, alignment, priority) {
@@ -176,11 +219,35 @@ const window = {
   },
   // Tests set global.__vscodeMockAllTabs to the tabs open in any group (default: the active one).
   createTreeView(id, options) {
-    const view = { id, options, title: undefined, description: undefined, message: undefined, dispose() {} };
+    const view = {
+      id, options, title: undefined, description: undefined, message: undefined, visible: true, selection: [],
+      async reveal(element, revealOptions) { (view.revealed = view.revealed ?? []).push({ element, revealOptions }); if (revealOptions?.select) view.selection = [element]; },
+      onDidChangeVisibility() { return { dispose() {} }; },
+      dispose() {},
+    };
     (global.__vscodeMockTreeViews = global.__vscodeMockTreeViews ?? []).push(view);
     return view;
   },
+  // Dialogs and notifications (archive manager tests): each call is recorded in
+  // global.__vscodeMockPrompts; the answer comes from global.__vscodeMockAnswers
+  // (a queue of values, or functions given the prompt), else undefined.
+  showInputBox: (options) => mockPrompt('inputBox', options),
+  showQuickPick: (items, options) => mockPrompt('quickPick', { items, ...options }),
+  showWarningMessage: (message, ...rest) => mockPrompt('warning', { message, rest }),
+  showErrorMessage: (message, ...rest) => mockPrompt('error', { message, rest }),
+  showInformationMessage: (message, ...rest) => mockPrompt('info', { message, rest }),
+  showOpenDialog: (options) => mockPrompt('openDialog', options),
+  showSaveDialog: (options) => mockPrompt('saveDialog', options),
+  async withProgress(options, task) {
+    (global.__vscodeMockProgress = global.__vscodeMockProgress ?? []).push(options.title);
+    return task({ report() {} }, { isCancellationRequested: false, onCancellationRequested() { return { dispose() {} }; } });
+  },
+  setStatusBarMessage(message) {
+    (global.__vscodeMockStatusMessages = global.__vscodeMockStatusMessages ?? []).push(message);
+    return { dispose() {} };
+  },
   tabGroups: {
+    async close() {},
     get activeTabGroup() {
       return { activeTab: global.__vscodeMockActiveTab };
     },
@@ -213,6 +280,8 @@ module.exports = {
   RelativePattern,
   MarkdownString,
   TabInputCustom,
+  TabInputText,
+  ProgressLocation: { SourceControl: 1, Window: 10, Notification: 15 },
   StatusBarAlignment: { Left: 1, Right: 2 },
   Disposable,
   TreeItem,
@@ -231,9 +300,21 @@ module.exports = {
       return { dispose: () => global.__vscodeMockRegisteredCommands.delete(command) };
     },
   },
+  DataTransferItem,
+  DataTransfer,
+  env: {
+    clipboard: {
+      async writeText(text) {
+        global.__vscodeMockClipboard = text;
+      },
+    },
+  },
   FilePermission: { Readonly: 1 },
   workspace: {
     fs: {
+      isWritableFileSystem() {
+        return true;
+      },
       async readFile(uri) {
         const key = uri.path ?? uri.fsPath;
         const data = files().get(key);

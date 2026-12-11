@@ -130,7 +130,7 @@ test('an mdzip-entry: tab (any editor) shows the archive it came from', async ()
 
 // ── MdzContentsProvider ────────────────────────────────────────────────────
 
-test('lists the active archive, entry point first, and a click opens the entry with vscode.open', async () => {
+test('lists the active archive, entry point first; a click shows a document in the archive\'s MDZip editor and opens any other file with vscode.open', async () => {
   await seedArchive('/work/doc.mdz', { 'index.md': '# Doc', 'images/cat.png': 'png', 'notes.md': 'n' });
   setTabs(editorTab('/work/doc.mdz'));
   const provider = new MdzContentsProvider();
@@ -143,8 +143,9 @@ test('lists the active archive, entry point first, and a click opens the entry w
   assert.equal(indexItem.label, 'index.md');
   assert.equal(indexItem.description, 'entry point');
   assert.equal(indexItem.collapsibleState, vscode.TreeItemCollapsibleState.None);
-  assert.equal(indexItem.command.command, 'vscode.open');
-  assert.equal(indexItem.command.arguments[0], indexItem.resourceUri);
+  assert.equal(indexItem.command.command, 'mdzip.contents.showDocument');
+  assert.equal(indexItem.command.arguments[0].path, '/work/doc.mdz');
+  assert.equal(indexItem.command.arguments[1], 'index.md');
   assert.equal(indexItem.resourceUri.scheme, 'mdzip-entry');
   assert.match(indexItem.resourceUri.path, /^\/doc\.mdz\/index\.md$/);
 
@@ -154,6 +155,9 @@ test('lists the active archive, entry point first, and a click opens the entry w
   const children = await provider.getChildren(roots[1]);
   assert.deepEqual(children.map((e) => e.node.path), ['images/cat.png']);
   assert.match(provider.getTreeItem(children[0]).resourceUri.path, /^\/doc\.mdz\/images\/cat\.png$/);
+  const imageItem = provider.getTreeItem(children[0]);
+  assert.equal(imageItem.command.command, 'vscode.open');
+  assert.equal(imageItem.command.arguments[0], imageItem.resourceUri);
   provider.dispose();
 });
 
@@ -247,4 +251,32 @@ test('registers the view, sets the context key and names the archive', async () 
   assert.deepEqual(global.__vscodeMockExecutedCommands.at(-1), ['setContext', CONTENTS_CONTEXT_KEY, false]);
 
   for (const d of context.subscriptions) d.dispose();
+});
+
+test('marks images no document uses as unused, and a click on manifest.json shows it in the MDZip editor', async () => {
+  await seedArchive('/work/pics.mdz', {
+    'manifest.json': JSON.stringify({ spec: { name: 'mdzip', version: '1.2.0' }, title: 'P', entryPoint: 'index.md', mode: 'project' }),
+    'index.md': '# P\n\n[Other](other.md)\n',
+    'other.md': '![used](images/used.png)\n',
+    'images/used.png': 'png',
+    'images/spare.png': 'png',
+  });
+  setTabs(editorTab('/work/pics.mdz'));
+  const provider = new MdzContentsProvider();
+  const marked = nextChange(provider);
+  const roots = await provider.getChildren();
+  await marked;
+  const images = await provider.getChildren(roots.find((e) => e.node.path === 'images'));
+  const item = (path) => provider.getTreeItem(images.find((e) => e.node.path === path));
+  assert.equal(item('images/spare.png').description, 'unused');
+  assert.equal(item('images/spare.png').contextValue, 'mdzipEntryUnused');
+  // Used by a document other than the entry point: not unused.
+  assert.equal(item('images/used.png').description, undefined);
+  assert.equal(item('images/used.png').contextValue, 'mdzipEntryFile');
+
+  const manifestItem = provider.getTreeItem(roots.find((e) => e.node.path === 'manifest.json'));
+  assert.equal(manifestItem.contextValue, 'mdzipEntryManifest');
+  assert.equal(manifestItem.command.command, 'mdzip.contents.showDocument');
+  assert.equal(manifestItem.command.arguments[1], 'manifest.json');
+  provider.dispose();
 });

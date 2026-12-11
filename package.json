@@ -816,6 +816,12 @@
     "views": {
       "explorer": [
         {
+          "id": "mdzip.contents",
+          "name": "MDZip Contents",
+          "icon": "$(mdzip-logo)",
+          "when": "mdzip.contentsActive"
+        },
+        {
           "id": "mdzip.archiveSearchResults",
           "name": "MDZip Search",
           "icon": "$(search)",
@@ -874,6 +880,104 @@
         "title": "Open in MDZip Editor",
         "category": "MDZip Contents",
         "icon": "$(mdzip-logo)"
+      },
+      {
+        "command": "mdzip.contents.newDocument",
+        "title": "New Document...",
+        "category": "MDZip Contents",
+        "icon": "$(new-file)"
+      },
+      {
+        "command": "mdzip.contents.newFolder",
+        "title": "New Folder...",
+        "category": "MDZip Contents",
+        "icon": "$(new-folder)"
+      },
+      {
+        "command": "mdzip.contents.addFiles",
+        "title": "Add Files...",
+        "category": "MDZip Contents",
+        "icon": "$(add)"
+      },
+      {
+        "command": "mdzip.contents.rename",
+        "title": "Rename...",
+        "category": "MDZip Contents"
+      },
+      {
+        "command": "mdzip.contents.moveTo",
+        "title": "Move to...",
+        "category": "MDZip Contents"
+      },
+      {
+        "command": "mdzip.contents.delete",
+        "title": "Delete",
+        "category": "MDZip Contents"
+      },
+      {
+        "command": "mdzip.contents.removeUnused",
+        "title": "Remove Unused Image",
+        "category": "MDZip Contents"
+      },
+      {
+        "command": "mdzip.contents.editManifestJson",
+        "title": "Edit Manifest as JSON",
+        "category": "MDZip Contents"
+      },
+      {
+        "command": "mdzip.contents.openEntryPoint",
+        "title": "Open Entry Point",
+        "category": "MDZip Contents",
+        "icon": "$(home)"
+      },
+      {
+        "command": "mdzip.contents.addReadme",
+        "title": "Add README.md",
+        "category": "MDZip Contents",
+        "icon": "$(book)"
+      },
+      {
+        "command": "mdzip.contents.openReadme",
+        "title": "Open README.md",
+        "category": "MDZip Contents",
+        "icon": "$(book)"
+      },
+      {
+        "command": "mdzip.contents.addAgents",
+        "title": "Add AGENTS.md",
+        "category": "MDZip Contents",
+        "icon": "$(robot)"
+      },
+      {
+        "command": "mdzip.contents.openAgents",
+        "title": "Open AGENTS.md",
+        "category": "MDZip Contents",
+        "icon": "$(robot)"
+      },
+      {
+        "command": "mdzip.contents.showDocument",
+        "title": "Show Document",
+        "category": "MDZip Contents"
+      },
+      {
+        "command": "mdzip.contents.openInTab",
+        "title": "Open in Separate Tab",
+        "category": "MDZip Contents"
+      },
+      {
+        "command": "mdzip.contents.setEntryPoint",
+        "title": "Make Entry Point",
+        "category": "MDZip Contents"
+      },
+      {
+        "command": "mdzip.contents.copyPath",
+        "title": "Copy Path",
+        "category": "MDZip Contents"
+      },
+      {
+        "command": "mdzip.contents.extract",
+        "title": "Extract...",
+        "category": "MDZip Contents"
       },
       {
         "command": "mdzip.editManifest",
@@ -1121,6 +1225,13 @@
         }
       }
     },
+    "submenus": [
+      {
+        "id": "mdzip.contents.add",
+        "label": "Add to Archive",
+        "icon": "$(add)"
+      }
+    ],
     "menus": {
       "commandPalette": [
         {
@@ -1256,6 +1367,78 @@
         {
           "command": "mdzip.openArchiveSearchResultAsText",
           "when": "false"
+        },
+        {
+          "command": "mdzip.contents.newDocument",
+          "when": "mdzip.contentsActive"
+        },
+        {
+          "command": "mdzip.contents.newFolder",
+          "when": "mdzip.contentsActive"
+        },
+        {
+          "command": "mdzip.contents.addFiles",
+          "when": "mdzip.contentsActive"
+        },
+        {
+          "command": "mdzip.contents.rename",
+          "when": "false"
+        },
+        {
+          "command": "mdzip.contents.moveTo",
+          "when": "false"
+        },
+        {
+          "command": "mdzip.contents.delete",
+          "when": "false"
+        },
+        {
+          "command": "mdzip.contents.setEntryPoint",
+          "when": "false"
+        },
+        {
+          "command": "mdzip.contents.openInTab",
+          "when": "false"
+        },
+        {
+          "command": "mdzip.contents.showDocument",
+          "when": "false"
+        },
+        {
+          "command": "mdzip.contents.openEntryPoint",
+          "when": "mdzip.contentsActive"
+        },
+        {
+          "command": "mdzip.contents.removeUnused",
+          "when": "false"
+        },
+        {
+          "command": "mdzip.contents.editManifestJson",
+          "when": "false"
+        },
+        {
+          "command": "mdzip.contents.addReadme",
+          "when": "mdzip.contentsActive && !mdzip.contents.hasReadme"
+        },
+        {
+          "command": "mdzip.contents.openReadme",
+          "when": "mdzip.contentsActive && mdzip.contents.hasReadme"
+        },
+        {
+          "command": "mdzip.contents.addAgents",
+          "when": "mdzip.contentsActive && !mdzip.contents.hasAgents"
+        },
+        {
+          "command": "mdzip.contents.openAgents",
+          "when": "mdzip.contentsActive && mdzip.contents.hasAgents"
+        },
+        {
+          "command": "mdzip.contents.copyPath",
+          "when": "false"
+        },
+        {
+          "command": "mdzip.contents.extract",
+          "when": "false"
         }
       ],
       "explorer/context": [
@@ -1320,7 +1503,66 @@
           "group": "1_mdzip@17"
         }
       ],
+      "mdzip.contents.add": [
+        {
+          "command": "mdzip.contents.newDocument",
+          "group": "1_new@1"
+        },
+        {
+          "command": "mdzip.contents.newFolder",
+          "group": "1_new@2"
+        },
+        {
+          "command": "mdzip.contents.addFiles",
+          "group": "1_new@3"
+        },
+        {
+          "command": "mdzip.contents.addReadme",
+          "when": "!mdzip.contents.hasReadme",
+          "group": "2_support@1"
+        },
+        {
+          "command": "mdzip.contents.openReadme",
+          "when": "mdzip.contents.hasReadme",
+          "group": "2_support@1"
+        },
+        {
+          "command": "mdzip.contents.addAgents",
+          "when": "!mdzip.contents.hasAgents",
+          "group": "2_support@2"
+        },
+        {
+          "command": "mdzip.contents.openAgents",
+          "when": "mdzip.contents.hasAgents",
+          "group": "2_support@2"
+        }
+      ],
       "view/title": [
+        {
+          "command": "mdzip.contents.openEntryPoint",
+          "when": "view == mdzip.contents",
+          "group": "navigation@1"
+        },
+        {
+          "command": "mdzip.contents.newDocument",
+          "when": "view == mdzip.contents",
+          "group": "navigation@2"
+        },
+        {
+          "command": "mdzip.contents.newFolder",
+          "when": "view == mdzip.contents",
+          "group": "navigation@3"
+        },
+        {
+          "submenu": "mdzip.contents.add",
+          "when": "view == mdzip.contents",
+          "group": "navigation@4"
+        },
+        {
+          "command": "mdzip.contents.refresh",
+          "when": "view == mdzip.contents",
+          "group": "navigation@5"
+        },
         {
           "command": "mdzip.searchArchives",
           "when": "view == mdzip.archiveSearchResults",
@@ -1346,11 +1588,6 @@
         {
           "command": "mdzip.convertMarkdownToMdz",
           "when": "resourceExtname == .md",
-          "group": "navigation"
-        },
-        {
-          "command": "mdzip.addAgentsGuide",
-          "when": "resourceExtname == .mdz",
           "group": "navigation"
         },
         {
@@ -1410,10 +1647,6 @@
         },
         {
           "command": "mdzip.extractToFolder",
-          "when": "resourceExtname == .mdz"
-        },
-        {
-          "command": "mdzip.addAgentsGuide",
           "when": "resourceExtname == .mdz"
         },
         {
@@ -1536,6 +1769,66 @@
           "command": "mdzip.openArchiveSearchResultAsText",
           "when": "view == mdzip.archiveSearchResults && viewItem =~ /^mdzipSearch(Match|Document)$/",
           "group": "navigation@2"
+        },
+        {
+          "command": "mdzip.contents.openInTab",
+          "when": "view == mdzip.contents && viewItem =~ /^mdzipEntry(Point|Document)$/ && !listMultiSelection",
+          "group": "0_open@1"
+        },
+        {
+          "command": "mdzip.contents.editManifestJson",
+          "when": "view == mdzip.contents && viewItem == mdzipEntryManifest",
+          "group": "0_open@2"
+        },
+        {
+          "command": "mdzip.contents.removeUnused",
+          "when": "view == mdzip.contents && viewItem == mdzipEntryUnused",
+          "group": "5_modify@0"
+        },
+        {
+          "command": "mdzip.contents.newDocument",
+          "when": "view == mdzip.contents && viewItem == mdzipEntryFolder",
+          "group": "1_new@1"
+        },
+        {
+          "command": "mdzip.contents.newFolder",
+          "when": "view == mdzip.contents && viewItem == mdzipEntryFolder",
+          "group": "1_new@2"
+        },
+        {
+          "command": "mdzip.contents.addFiles",
+          "when": "view == mdzip.contents && viewItem == mdzipEntryFolder",
+          "group": "1_new@3"
+        },
+        {
+          "command": "mdzip.contents.setEntryPoint",
+          "when": "view == mdzip.contents && viewItem == mdzipEntryDocument && !listMultiSelection",
+          "group": "2_entry@1"
+        },
+        {
+          "command": "mdzip.contents.extract",
+          "when": "view == mdzip.contents",
+          "group": "3_extract@1"
+        },
+        {
+          "command": "mdzip.contents.copyPath",
+          "when": "view == mdzip.contents",
+          "group": "4_copy@1"
+        },
+        {
+          "command": "mdzip.contents.rename",
+          "when": "view == mdzip.contents && viewItem =~ /^mdzipEntry(Folder|Document|Point|File|Unused)$/ && !listMultiSelection",
+          "group": "5_modify@1"
+        },
+        {
+          "command": "mdzip.contents.moveTo",
+          "when": "view == mdzip.contents && viewItem =~ /^mdzipEntry(Folder|Document|Point|File|Unused)$/",
+          "group": "5_modify@2"
+        },
+        {
+          "command": "mdzip.contents.delete",
+          "when": "view == mdzip.contents && viewItem =~ /^mdzipEntry(Folder|Document|File|Unused)$/",
+          "group": "5_modify@3"
         }
       ]
     },
@@ -1619,6 +1912,19 @@
           }
         ]
       }
+    ],
+    "keybindings": [
+      {
+        "command": "mdzip.contents.rename",
+        "key": "f2",
+        "when": "focusedView == mdzip.contents && !inputFocus"
+      },
+      {
+        "command": "mdzip.contents.delete",
+        "key": "delete",
+        "mac": "cmd+backspace",
+        "when": "focusedView == mdzip.contents && !inputFocus"
+      }
     ]
   },
   "scripts": {
@@ -1650,7 +1956,7 @@
     "compile:integration": "tsc -p tsconfig.integration.json",
     "watch": "esbuild src/extension.ts --bundle --outfile=dist/extension.js --external:vscode --alias:jsdom=./src/jsdomStub.js --format=cjs --platform=node --watch",
     "lint": "eslint src --ext ts",
-    "test": "npm run test:editor && npm run test:mcp && npm run test:document && npm run test:templates && npm run test:editor-provider && npm run test:stats && npm run test:linked-image && npm run test:git-blob && npm run test:merge-panel && npm run test:copilot-mcp-config && npm run test:contents-view && npm run test:manifest-entry && npm run test:archive-search && npm run test:standalone-mcp && npm run test:editor-mcp-config",
+    "test": "npm run test:editor && npm run test:mcp && npm run test:document && npm run test:templates && npm run test:editor-provider && npm run test:stats && npm run test:linked-image && npm run test:git-blob && npm run test:merge-panel && npm run test:copilot-mcp-config && npm run test:contents-view && npm run test:manifest-entry && npm run test:archive-search && npm run test:standalone-mcp && npm run test:editor-mcp-config && npm run test:archive-edit && npm run test:archive-manager",
     "test:integration": "npm run bundle && npm run compile:integration && node dist/integration/runTests.js",
     "bundle:test-merge-panel": "esbuild src/mdzMergePanel.ts --bundle --outfile=dist/test/mdzMergePanel.cjs --alias:vscode=./tests/vscode-mock.cjs --alias:jsdom=./src/jsdomStub.js --format=cjs --platform=node",
     "test:merge-panel": "npm run bundle:test-merge-panel && node --test tests/mdzMergePanel.test.cjs",
@@ -1666,7 +1972,10 @@
     "bundle:test-standalone-mcp": "esbuild src/standaloneMcpServer.ts --bundle --outfile=dist/test/standaloneMcpServer.cjs --format=cjs --platform=node && npm run bundle:test-copilot-mcp-config",
     "test:standalone-mcp": "npm run bundle:test-standalone-mcp && node --test tests/standaloneMcpServer.test.cjs",
     "bundle:test-editor-mcp-config": "esbuild src/editorMcpConfig.ts --bundle --outfile=dist/test/editorMcpConfig.cjs --format=cjs --platform=node && npm run bundle:test-copilot-mcp-config",
-    "test:editor-mcp-config": "npm run bundle:test-editor-mcp-config && node --test tests/editorMcpConfig.test.cjs"
+    "test:editor-mcp-config": "npm run bundle:test-editor-mcp-config && node --test tests/editorMcpConfig.test.cjs",
+    "test:archive-edit": "esbuild tests/archiveEdit.test.ts tests/linkRewrite.test.ts --bundle --outdir=dist/test/archive-edit --format=cjs --platform=node --out-extension:.js=.cjs && node --test dist/test/archive-edit/archiveEdit.test.cjs dist/test/archive-edit/linkRewrite.test.cjs",
+    "bundle:test-archive-manager": "esbuild src/archiveManager.ts --bundle --outfile=dist/test/archiveManager.cjs --alias:vscode=./tests/vscode-mock.cjs --alias:jsdom=./src/jsdomStub.js --format=cjs --platform=node",
+    "test:archive-manager": "npm run bundle:test-archive-manager && node --test tests/archiveManager.test.cjs"
   },
   "devDependencies": {
     "@modelcontextprotocol/sdk": "^1.17.4",

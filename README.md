@@ -11,7 +11,7 @@ Visual Studio Code extension to edit MDZip (`.mdz`) files — Markdown plus its 
 - **Image paste support** - pasted images are added to the archive and inserted into Markdown automatically.
 - **Document title editing** - set the package title from the toolbar.
 - **Archive contents browser** - browse Markdown, text, image, and binary entries inside `.mdz` archives.
-- **MDZip Contents view** - an Explorer sidebar view listing the files inside the active `.mdz`; click one to open it in whichever VS Code editor handles its type.
+- **MDZip Contents view** - an Explorer sidebar view listing the files inside the active `.mdz`; click a document to show it in the archive's MDZip editor tab, or any other file to open it in whichever VS Code editor handles its type, or add, rename, move, delete and extract files there.
 - **Git-aware diffs** - compare document Markdown or the whole archive against Git base.
 - **Merge conflict resolution** - resolve the conflicts a Git merge leaves in an `.mdz` with the MDZip merge driver: a tree of the archive's files, and Incoming and Current side by side over the result, as in VS Code's merge editor.
 - **Search inside archives** - **MDZip: Search MDZip Archives** finds text in the Markdown documents of every `.mdz` in the workspace and lists the matches by archive and document; click one to open it.
@@ -36,7 +36,7 @@ Click any `.mdz` file in Explorer to open it. The editor opens in **Preview** mo
 - Click **Preview** to use rendered Markdown view.
 - Click **Edit** to work in raw Markdown source.
 - Click **Split** to keep one pane in Preview and one in Edit.
-- Use the contents pane to inspect files packaged inside the archive.
+- Use the **MDZip Contents** view in the Explorer sidebar to browse and manage the files packaged inside the archive.
 
 ### Saving changes
 
@@ -108,7 +108,9 @@ Right-click a file in the MDZip editor's file tree and choose **Open in VS Code 
 - a `.json`, `.csv` or `.svg` in the text editor, and images in the image preview;
 - the archive's `manifest.json` in the JSON editor, checked against the MDZip manifest schema. **MDZip: Edit Manifest as JSON** opens it directly; it's also in the MDZip editor's **...** menu and an `.mdz` file's Explorer menu. Custom fields are saved exactly as you write them. JSON that doesn't parse isn't saved, and an invalid `entryPoint` or `spec.version` asks first.
 
-The **MDZip Contents** view in the Explorer sidebar does the same with one click: while an `.mdz` is open in the MDZip editor, or one of its files is open in another editor, it lists the archive's files (the main document first) and opens the one you click. It follows the active tab and refreshes when the archive changes on disk.
+The **MDZip Contents** view in the Explorer sidebar does the same with one click: while an `.mdz` is open in the MDZip editor, or one of its files is open in another editor, it lists the archive's files (the main document first). Clicking a Markdown document shows it in the archive's MDZip editor tab, and the view keeps the document that tab shows selected (**Open in Separate Tab** opens one on its own); any other file opens in its own editor. Its title bar has a Home button for the entry point, and a **+** menu that adds documents, folders and files, or the archive's **README.md** and **AGENTS.md**. Clicking `manifest.json` shows the manifest form in the MDZip tab (**Edit Manifest as JSON** on its menu opens the JSON editor), and images no document uses are marked **unused**, with **Remove Unused Image** on their menu. The MDZip editor itself has no contents pane in VS Code; this view replaces it. It follows the active tab and refreshes when the archive changes on disk.
+
+It also manages the archive's files. The view's title bar has **New Document...**, **New Folder...** and **Add Files...**; right-click a file or folder for **Rename...** (F2), **Move to...**, **Delete** (Del), **Make Entry Point**, **Copy Path** and **Extract...**. Drag items within the view to move them, or drag files and folders in from the Explorer to add them. Renaming or moving a file updates the links to it in the archive's documents, and `manifest.json` when it's the entry point or the cover. Delete asks first and lists the documents that link to what you're deleting.
 
 The tab is titled with the file's name, and the breadcrumb shows the archive and the folders inside it. Saving writes that one file back into the archive and leaves everything else in it unchanged; an MDZip editor open on the same archive reloads to show the change.
 

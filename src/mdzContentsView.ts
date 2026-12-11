@@ -3,6 +3,8 @@ import { MdzArchiveCore, type MdzArchiveEntryInfo } from '@mdzip/core-js';
 import { ARCHIVE_ENTRY_SCHEME, archiveEntryUri, parseArchiveEntryUri } from './archiveEntryFs';
 import { MdzEditorProvider } from './mdzEditorProvider';
 import { readArchiveBytes } from './mdzBytes';
+import { ArchiveManager, registerArchiveManager, supportFilePath } from './archiveManager';
+import { agentsMdAsset, readmeMdAsset } from './mdzTemplates';
 
 // The MDZip Contents view in the Explorer sidebar (mdzip-vscode#23): the files
 // inside the active .mdz as a tree. A click opens the file through the
@@ -18,6 +20,9 @@ import { readArchiveBytes } from './mdzBytes';
 export const CONTENTS_VIEW_ID = 'mdzip.contents';
 /** Context key the view's `when` clause reads: an archive is shown. */
 export const CONTENTS_CONTEXT_KEY = 'mdzip.contentsActive';
+const SHOW_DOCUMENT_COMMAND = 'mdzip.contents.showDocument';
+/** Unused images are found by scanning every document; above this much Markdown, they aren't marked. */
+const UNUSED_SCAN_LIMIT = 32 * 1024 * 1024;
 
 export type ContentsKind = 'folder' | 'document' | 'image' | 'manifest' | 'file';
 
@@ -130,6 +135,8 @@ export class MdzContentsProvider implements vscode.TreeDataProvider<ContentsElem
   /** Bumped on every archive switch or change, so a stale read is dropped. */
   private generation = 0;
   private readonly archiveListeners: ((archive: vscode.Uri | undefined) => void)[] = [];
+  /** Images no document or the cover uses, found after the tree is read (it can take a while). */
+  private unused = new Set<string>();
 
   /** `showMessage` receives why the archive couldn't be read, or undefined once it could. */
   constructor(private readonly showMessage: (message: string | undefined) => void = () => {}) {
@@ -217,15 +224,43 @@ export class MdzContentsProvider implements vscode.TreeDataProvider<ContentsElem
       } catch {
         // No entry point: nothing is pinned.
       }
-      tree = buildContentsTree(core.listEntries(), entryPoint);
+      // Directory entries too, so an empty folder (New Folder) shows.
+      const entries = core.listEntries({ includeDirectories: true });
+      tree = buildContentsTree(entries, entryPoint);
+      void this.findUnused(core, entries, generation);
     } catch (error) {
       loadError = error instanceof Error ? error.message : String(error);
     }
     if (generation === this.generation) {
       this.tree = tree;
+      // The Add menu offers Add README.md / AGENTS.md, or Open once there.
+      const rootFiles = tree.filter((n) => n.kind !== 'folder').map((n) => n.path);
+      void vscode.commands.executeCommand('setContext', 'mdzip.contents.hasReadme', !!supportFilePath(rootFiles, 'README'));
+      void vscode.commands.executeCommand('setContext', 'mdzip.contents.hasAgents', !!supportFilePath(rootFiles, 'AGENTS'));
       this.showMessage(loadError === undefined ? undefined : `Couldn't read this archive: ${loadError}`);
     }
     return tree;
+  }
+
+  /**
+   * Marks images that no document (any of them, in project or document mode)
+   * or the manifest's cover uses. Skipped when the archive's Markdown is too
+   * large to scan on every change; nothing is marked then.
+   */
+  private async findUnused(core: MdzArchiveCore, entries: readonly MdzArchiveEntryInfo[], generation: number): Promise<void> {
+    let unused = new Set<string>();
+    const markdownBytes = entries.reduce((sum, e) => sum + (e.isMarkdown ? e.byteSize ?? 0 : 0), 0);
+    if (markdownBytes <= UNUSED_SCAN_LIMIT && entries.some((e) => e.isImage)) {
+      try {
+        unused = new Set((await core.findOrphanedAssets({ scanMode: 'all-markdown' })).orphanedAssetPaths);
+      } catch {
+        // Can't tell: mark nothing.
+      }
+    }
+    if (generation !== this.generation) return;
+    const changed = unused.size !== this.unused.size || [...unused].some((p) => !this.unused.has(p));
+    this.unused = unused;
+    if (changed) this.changeEmitter.fire(undefined);
   }
 
   public async getChildren(element?: ContentsElement): Promise<ContentsElement[]> {
@@ -234,6 +269,25 @@ export class MdzContentsProvider implements vscode.TreeDataProvider<ContentsElem
     if (!archive) return [];
     const tree = await this.load();
     return tree.map((node) => ({ archiveUri: archive, node }));
+  }
+
+  /** The row for `path` in the archive shown, once it has been read (for reveal). */
+  public async find(archive: vscode.Uri, path: string): Promise<ContentsElement | undefined> {
+    if (archive.toString() !== this.archive?.toString()) return undefined;
+    let nodes = await this.load();
+    let found: ContentsNode | undefined;
+    for (const part of path.split('/')) {
+      const prefix: string = found ? `${found.path}/` : '';
+      found = nodes.find((n) => n.path === `${prefix}${part}`);
+      if (!found) return undefined;
+      nodes = found.children;
+    }
+    return found ? { archiveUri: archive, node: found } : undefined;
+  }
+
+  public async getParent({ archiveUri, node }: ContentsElement): Promise<ContentsElement | undefined> {
+    const slash = node.path.lastIndexOf('/');
+    return slash < 0 ? undefined : this.find(archiveUri, node.path.slice(0, slash));
   }
 
   public getTreeItem({ archiveUri, node }: ContentsElement): vscode.TreeItem {
@@ -246,13 +300,35 @@ export class MdzContentsProvider implements vscode.TreeDataProvider<ContentsElem
     item.id = uri.toString();
     // The file icon theme picks the icon from the URI, as in the Explorer.
     item.resourceUri = uri;
-    item.contextValue = isFolder ? 'mdzipEntryFolder' : 'mdzipEntry';
+    // Menus (package.json view/item/context) key off these.
+    const unused = this.unused.has(node.path);
+    item.contextValue = isFolder
+      ? 'mdzipEntryFolder'
+      : unused
+        ? 'mdzipEntryUnused'
+      : node.kind === 'manifest'
+        ? 'mdzipEntryManifest'
+        : node.entryPoint
+          ? 'mdzipEntryPoint'
+          : node.kind === 'document'
+            ? 'mdzipEntryDocument'
+            : 'mdzipEntryFile';
     item.tooltip = node.size === undefined ? node.path : `${node.path} (${formatSize(node.size)})`;
     if (node.entryPoint) {
       item.description = 'entry point';
       item.iconPath = new vscode.ThemeIcon('home');
     }
-    if (!isFolder) {
+    if (unused) {
+      item.description = 'unused';
+      item.tooltip = `${item.tooltip}\nNo document in the archive uses this image.`;
+    }
+    // A document shows in the archive's own MDZip editor, as in Obsidian's archive
+    // pane: one tab per archive; so does manifest.json, as the editor's manifest
+    // form. Any other file opens in its own editor (Open in Separate Tab and
+    // Edit Manifest as JSON do that for a document and the manifest).
+    if (node.kind === 'document' || node.kind === 'manifest') {
+      item.command = { command: SHOW_DOCUMENT_COMMAND, title: 'Show', arguments: [archiveUri, node.path] };
+    } else if (!isFolder) {
       item.command = { command: 'vscode.open', title: 'Open', arguments: [uri] };
     }
     return item;
@@ -264,13 +340,68 @@ export function registerContentsView(context: vscode.ExtensionContext): MdzConte
   const provider = new MdzContentsProvider((message) => {
     if (view) view.message = message;
   });
-  view = vscode.window.createTreeView(CONTENTS_VIEW_ID, { treeDataProvider: provider, showCollapseAll: true });
+  const manager = new ArchiveManager(
+    provider,
+    async (archive, path) => {
+      // The tree re-reads the archive after a change; reveal once it has.
+      const element = await provider.find(archive, path);
+      if (element && view) await view.reveal(element, { select: true, focus: false, expand: true }).then(undefined, () => undefined);
+    },
+    // The same README.md and AGENTS.md a new archive gets.
+    async (kind) => (kind === 'AGENTS' ? await agentsMdAsset() : await readmeMdAsset(context)).fileBytes
+  );
+  view = vscode.window.createTreeView(CONTENTS_VIEW_ID, {
+    treeDataProvider: provider,
+    showCollapseAll: true,
+    canSelectMany: true,
+    dragAndDropController: manager,
+  });
   const showArchive = (archive: vscode.Uri | undefined): void => {
     if (!view) return;
     view.description = archive ? archive.path.split('/').pop() : undefined;
     void vscode.commands.executeCommand('setContext', CONTENTS_CONTEXT_KEY, !!archive);
   };
   showArchive(provider.activeArchive);
+  registerArchiveManager(context, manager, () => view?.selection ?? []);
+
+  // Keep the row of the document on screen selected: the one the archive's
+  // MDZip editor shows, or the entry open in its own tab.
+  const selectShown = async (): Promise<void> => {
+    const archive = provider.activeArchive;
+    if (!archive || !view?.visible) return;
+    const input = vscode.window.tabGroups.activeTabGroup?.activeTab?.input;
+    let shown: string | undefined;
+    if (input instanceof vscode.TabInputCustom && input.viewType === MdzEditorProvider.VIEW_TYPE
+      && input.uri.toString() === archive.toString()) {
+      shown = MdzEditorProvider.currentEntry(archive);
+    } else if (input instanceof vscode.TabInputCustom || input instanceof vscode.TabInputText) {
+      if (input.uri.scheme === ARCHIVE_ENTRY_SCHEME) {
+        try {
+          const entry = parseArchiveEntryUri(input.uri);
+          if (entry.archiveUri.toString() === archive.toString()) shown = entry.entryPath;
+        } catch { /* not a known archive */ }
+      }
+    }
+    if (!shown) return;
+    const selection = view.selection;
+    if (selection.length === 1 && selection[0].node.path === shown) return;
+    const element = await provider.find(archive, shown);
+    if (element && view) await view.reveal(element, { select: true, focus: false }).then(undefined, () => undefined);
+  };
+  context.subscriptions.push(
+    MdzEditorProvider.onDidChangeCurrentEntry(({ uri }) => {
+      if (uri.toString() === provider.activeArchive?.toString()) void selectShown();
+    }),
+    vscode.window.tabGroups.onDidChangeTabs(() => void selectShown()),
+    provider.onDidChangeTreeData(() => void selectShown()),
+    view.onDidChangeVisibility(() => void selectShown()),
+    vscode.commands.registerCommand(SHOW_DOCUMENT_COMMAND, (archive: vscode.Uri, path: string) =>
+      MdzEditorProvider.revealEntry(archive, path)),
+    vscode.commands.registerCommand('mdzip.contents.openInTab', async (element?: ContentsElement) => {
+      const target = element ?? view?.selection[0];
+      if (target && target.node.kind !== 'folder') await vscode.commands.executeCommand('vscode.open', archiveEntryUri(target.archiveUri, target.node.path));
+    })
+  );
   context.subscriptions.push(
     provider,
     view,
