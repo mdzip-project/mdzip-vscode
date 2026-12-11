@@ -1,6 +1,6 @@
 # Change Log
 
-## [1.8.0] - Unreleased
+## [1.8.0] - 2026-12-11
 
 ### Added
 - **Search inside `.mdz` archives (#24).** **MDZip: Search MDZip Archives** finds text (or a regular expression) in every Markdown document of every `.mdz` in the workspace, which VS Code's Search view can't look inside. Matches appear in an **MDZip Search** view in the Explorer as each archive is searched, grouped by archive and document with line, column and the matching line; clicking one opens the document in the MDZip editor at the heading above it, and **Open as Text at Line** opens it in a text editor at the exact line. It skips `files.exclude` and `search.exclude`, searches a few archives at a time, can be cancelled, lists damaged or oversized archives as skipped, and stops at `mdzip.search.maxArchives` archives or `mdzip.search.maxResults` matches. Nothing is indexed or extracted.
@@ -16,7 +16,6 @@
 - **Codex, Claude Code and the GitHub Copilot app get the standalone MCP server.** Their setup commands (and the repair of a stale `.mcp.json` entry) now write `npx -y @mdzip/mcp-server` (through `cmd /c` on Windows) instead of a launcher that runs the server inside the installed extension, so those apps don't depend on the extension being installed. They need Node.js 20 or later. VS Code's own `mcp.json` setup still uses the server bundled in the extension.
 - **The AI tools come from the standalone MDZip MCP server.** The extension now uses [`@mdzip/mcp-server`](https://github.com/mdzip-project/mdzip-mcp) 0.5 instead of its own copy of the tools: VS Code chat calls it directly, and the bundled MCP server (`dist/mdz-mcp-server.js`, at the same path, so existing MCP configurations keep working) is that package's server. Agents get the same tools and fixes whether they use VS Code, Claude Code, Codex or the standalone server.
 - Archive writes go to a temporary file first and then replace the archive, so a crash or full disk mid-write leaves the old archive whole. Archives over 1 GB, or files over 1 GB copied into one, are refused.
-
 - The `AGENTS.md` added to new archives is now the standard guide from `@mdzip/core-js` 2.3, shared with MDZip's other apps. It still names this extension and its MCP setup commands, and it lists `mdz_edit_text` among the write tools.
 
 ### Fixed
