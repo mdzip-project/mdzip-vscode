@@ -1,11 +1,11 @@
 # Project Mode: Folder-Based Editing
 
-Status: approach B shipped in mdzip-vscode 1.8.0 (2026-12-10, #7). **MDZip: Open
-Archive as Folder** adds the archive to the workspace through the `mdzip-entry:`
-file system (`src/archiveEntryFs.ts`), which reads, writes, creates, deletes and
-renames entries with core-js `updateFiles`. It's a separate command; opening a
-project-mode archive still opens the MDZip editor. Approach A (Studio) is tracked
-in mdzip-studio#4. The design below is the original proposal (2026-06-10).
+Status: proposal (2026-06-10). Approach B (mount the archive as a workspace
+folder) was built and then removed before release (2026-12-10): it showed the
+archive in VS Code's Explorer, which isn't wanted, and still read the whole
+archive into memory. Large project-mode archives now go the extract-to-temp
+route (approach A); browsing and managing an archive's files is the MDZip
+Contents view's job.
 
 ## Motivation
 

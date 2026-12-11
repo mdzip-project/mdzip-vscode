@@ -116,19 +116,6 @@ The tab is titled with the file's name, and the breadcrumb shows the archive and
 - **Read-only archives** (a read-only file, or a version from git) open their files read-only.
 - **Extensions that only open files on disk** can't open files inside an archive. Draw.io Integration, vscode-pdf and DOCX Viewer work; others may not.
 
-### Opening an archive as a folder
-
-For a large archive, such as a book or a project with many documents, run **MDZip: Open Archive as Folder** (also in an `.mdz` file's Explorer menu and the MDZip editor's **...** menu). It adds the archive to the workspace as a folder, so the Explorer lists everything in it:
-
-- Open any file in its usual VS Code editor, and save it. Each save writes just that file into the archive; the other files are copied over without being recompressed, so it stays quick even on a large archive.
-- Create, delete, rename and move files and folders in the Explorer. A new folder shows right away, but is stored in the archive only once a file goes in it, since a ZIP has no empty folders.
-- Renaming or moving the main document updates `manifest.json` to point at its new name. Deleting it is refused, and `manifest.json` itself can't be deleted, renamed or moved.
-- Links between documents aren't updated when you rename or move a file.
-- VS Code's Search view doesn't search inside the archive; use **MDZip: Search MDZip Archives** for that.
-- The folder is added at the end of the Explorer, which scrolls to it. To close it, right-click the folder and choose **Remove Folder from Workspace**. In a window with only one folder open, adding the archive turns the window into a workspace, which reloads its extensions.
-
-The same rules apply as for opening one file: save or revert unsaved changes in the MDZip editor first, and a read-only archive opens read-only.
-
 ### Searching inside archives
 
 VS Code's Search view doesn't look inside `.mdz` files, and extensions can't add results to it. Run **MDZip: Search MDZip Archives** instead: it searches every Markdown document in every `.mdz` in the workspace (plain text or a regular expression, with the buttons in the search box for case and regex) and shows the matches in an **MDZip Search** view in the Explorer as they come in, by archive, document and line. Click a match to open its document in the MDZip editor at the heading above it, or use **Open as Text at Line** to open the document in a text editor at the exact line. Archives are found as the Search view finds files, skipping `files.exclude` and `search.exclude`; nothing is indexed or extracted. Damaged or oversized archives are listed as skipped. The view's buttons search again, cancel and clear.
@@ -195,7 +182,6 @@ Open **Settings** and search for `mdzip`, or add these to `settings.json`:
 - `MDZip: Extract to Folder`
 - `MDZip: Open File from Archive`
 - `MDZip: Edit Manifest as JSON`
-- `MDZip: Open Archive as Folder`
 - `MDZip: Search MDZip Archives`
 
 ## Documentation

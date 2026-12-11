@@ -880,10 +880,6 @@
         "title": "MDZip: Edit Manifest as JSON"
       },
       {
-        "command": "mdzip.openArchiveAsFolder",
-        "title": "MDZip: Open Archive as Folder"
-      },
-      {
         "command": "mdzip.newFile",
         "title": "MDZip: New .mdz file...",
         "icon": {
@@ -1239,9 +1235,6 @@
           "command": "mdzip.editManifest"
         },
         {
-          "command": "mdzip.openArchiveAsFolder"
-        },
-        {
           "command": "mdzip.searchArchives"
         },
         {
@@ -1322,11 +1315,6 @@
           "group": "1_mdzip@16"
         },
         {
-          "command": "mdzip.openArchiveAsFolder",
-          "when": "resourceExtname == .mdz && resourceScheme != mdzip-entry",
-          "group": "1_mdzip@17"
-        },
-        {
           "command": "mdzip.convertFolderToMdz",
           "when": "explorerResourceIsFolder",
           "group": "1_mdzip@17"
@@ -1389,11 +1377,6 @@
           "command": "mdzip.editManifest",
           "when": "activeCustomEditorId == mdzip.mdzEditor",
           "group": "2_mdzip@1"
-        },
-        {
-          "command": "mdzip.openArchiveAsFolder",
-          "when": "activeCustomEditorId == mdzip.mdzEditor",
-          "group": "2_mdzip@2"
         }
       ],
       "editor/title/context": [
