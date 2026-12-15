@@ -4,7 +4,7 @@
 import * as path from 'path';
 import * as vscode from 'vscode';
 import { MdzArchiveCore } from '@mdzip/core-js';
-import { archiveEntryUri } from './archiveEntryFs';
+import { ARCHIVE_ENTRY_SCHEME, archiveEntryUri, parseArchiveEntryUri } from './archiveEntryFs';
 import {
   DEFAULT_MAX_RESULTS,
   excludeGlob,
@@ -26,6 +26,25 @@ interface SearchQuery {
   query: string;
   caseSensitive: boolean;
   regex: boolean;
+  /** Search only this archive (Search in This Archive); otherwise every archive in the workspace. */
+  archive?: vscode.Uri;
+}
+
+/**
+ * The archive Search in This Archive was invoked on: an .mdz from the
+ * Explorer's menu, an item of the MDZip Contents view, or else the active
+ * MDZip editor tab or the archive of an open file from inside one.
+ */
+function archiveFor(arg: unknown): vscode.Uri | undefined {
+  if (arg instanceof vscode.Uri) {
+    return arg.scheme === ARCHIVE_ENTRY_SCHEME ? parseArchiveEntryUri(arg).archiveUri : arg;
+  }
+  const fromElement = (arg as { archiveUri?: unknown } | undefined)?.archiveUri;
+  if (fromElement instanceof vscode.Uri) return fromElement;
+  const input = vscode.window.tabGroups.activeTabGroup.activeTab?.input;
+  if (input instanceof vscode.TabInputCustom && input.viewType === MdzEditorProvider.VIEW_TYPE) return input.uri;
+  const uri = input instanceof vscode.TabInputCustom || input instanceof vscode.TabInputText ? input.uri : undefined;
+  return uri?.scheme === ARCHIVE_ENTRY_SCHEME ? parseArchiveEntryUri(uri).archiveUri : undefined;
 }
 
 interface ArchiveNode {
@@ -57,6 +76,18 @@ interface SkippedNode {
   kind: 'skipped';
   uri: vscode.Uri;
   reason: string;
+}
+
+export interface ArchiveSearchSnapshot {
+  message: string | undefined;
+  archives: Array<{ archive: string; documents: Array<{ path: string; matches: number }> }>;
+}
+
+let snapshotSearch: (() => ArchiveSearchSnapshot) | undefined;
+
+/** What the MDZip Search view shows (test API). */
+export function archiveSearchSnapshot(): ArchiveSearchSnapshot | undefined {
+  return snapshotSearch?.();
 }
 
 type Node = ArchiveNode | DocumentNode | MatchNode | SkippedGroupNode | SkippedNode;
@@ -94,6 +125,14 @@ class ArchiveSearchResults implements vscode.TreeDataProvider<Node> {
   addSkipped(uri: vscode.Uri, reason: string): void {
     this.skipped.push({ kind: 'skipped', uri, reason });
     this.scheduleRefresh();
+  }
+
+  /** The results as plain data, for the integration tests. */
+  snapshot(): ArchiveSearchSnapshot['archives'] {
+    return this.archives.map((archive) => ({
+      archive: archive.uri.fsPath,
+      documents: [...archive.documents.values()].map((document) => ({ path: document.path, matches: document.matches.length })),
+    }));
   }
 
   get isEmpty(): boolean {
@@ -189,9 +228,11 @@ function isSearchable(uri: vscode.Uri): boolean {
   return uri.scheme === 'file' || uri.scheme === 'vscode-remote';
 }
 
-function summaryMessage(summary: ArchiveSearchSummary, foundArchives: number, archiveLimit: boolean): string {
+function summaryMessage(summary: ArchiveSearchSummary, foundArchives: number, archiveLimit: boolean, archive?: vscode.Uri): string {
   const matches = `${summary.matchCount} ${summary.matchCount === 1 ? 'result' : 'results'}`;
-  const inArchives = `in ${summary.archivesWithMatches} of ${foundArchives} ${foundArchives === 1 ? 'archive' : 'archives'}`;
+  const inArchives = archive
+    ? `in ${path.basename(archive.path)}`
+    : `in ${summary.archivesWithMatches} of ${foundArchives} ${foundArchives === 1 ? 'archive' : 'archives'}`;
   const notes: string[] = [];
   if (summary.cancelled) notes.push('cancelled');
   if (summary.limitReached) notes.push('result limit reached (mdzip.search.maxResults)');
@@ -199,7 +240,7 @@ function summaryMessage(summary: ArchiveSearchSummary, foundArchives: number, ar
   return `${matches} ${inArchives}${notes.length > 0 ? ` — ${notes.join(', ')}` : ''}`;
 }
 
-async function askForQuery(previous: SearchQuery | undefined): Promise<SearchQuery | undefined> {
+async function askForQuery(previous: SearchQuery | undefined, archive?: vscode.Uri): Promise<SearchQuery | undefined> {
   const input = vscode.window.createInputBox();
   let caseSensitive = previous?.caseSensitive ?? false;
   let regex = previous?.regex ?? false;
@@ -207,8 +248,10 @@ async function askForQuery(previous: SearchQuery | undefined): Promise<SearchQue
     { iconPath: new vscode.ThemeIcon(caseSensitive ? 'case-sensitive' : 'preserve-case'), tooltip: caseSensitive ? 'Match Case (on)' : 'Match Case (off)' },
     { iconPath: new vscode.ThemeIcon(regex ? 'regex' : 'symbol-string'), tooltip: regex ? 'Use Regular Expression (on)' : 'Use Regular Expression (off)' },
   ];
-  input.title = 'Search MDZip Archives';
-  input.placeholder = 'Text to find in the Markdown documents of every .mdz in the workspace';
+  input.title = archive ? `Search in ${path.basename(archive.path)}` : 'Search MDZip Archives';
+  input.placeholder = archive
+    ? 'Text to find in the Markdown documents of this archive'
+    : 'Text to find in the Markdown documents of every .mdz in the workspace';
   input.value = previous?.query ?? '';
   input.buttons = buttons();
   const validate = (): void => {
@@ -231,7 +274,7 @@ async function askForQuery(previous: SearchQuery | undefined): Promise<SearchQue
     input.onDidChangeValue(validate);
     input.onDidAccept(() => {
       if (queryError(input.value, regex)) { validate(); return; }
-      finish({ query: input.value, caseSensitive, regex });
+      finish({ query: input.value, caseSensitive, regex, archive });
     });
     input.onDidHide(() => finish(undefined));
     input.show();
@@ -242,6 +285,7 @@ export function registerArchiveSearch(context: vscode.ExtensionContext): void {
   const results = new ArchiveSearchResults();
   const view = vscode.window.createTreeView(VIEW_ID, { treeDataProvider: results, showCollapseAll: true });
   let current: vscode.CancellationTokenSource | undefined;
+  snapshotSearch = () => ({ message: view.message, archives: results.snapshot() });
 
   const setContext = (key: string, value: boolean): Thenable<unknown> =>
     vscode.commands.executeCommand('setContext', key, value);
@@ -252,7 +296,7 @@ export function registerArchiveSearch(context: vscode.ExtensionContext): void {
     current = cancellation;
     const token = cancellation.token;
     results.reset(query);
-    view.message = 'Finding archives…';
+    view.message = query.archive ? undefined : 'Finding archives…';
     await setContext('mdzip.archiveSearch.visible', true);
     await setContext('mdzip.archiveSearch.running', true);
     await vscode.commands.executeCommand(`${VIEW_ID}.focus`);
@@ -262,11 +306,14 @@ export function registerArchiveSearch(context: vscode.ExtensionContext): void {
     const maxResults = Math.max(1, config.get<number>('maxResults', DEFAULT_MAX_RESULTS));
     try {
       await vscode.window.withProgress({ location: { viewId: VIEW_ID } }, async () => {
-        const exclude = excludeGlob(
-          vscode.workspace.getConfiguration('files').get<Record<string, unknown>>('exclude'),
-          vscode.workspace.getConfiguration('search').get<Record<string, unknown>>('exclude'),
-        );
-        const found = await vscode.workspace.findFiles(ARCHIVE_GLOB, exclude, maxArchives + 1, token);
+        // Search in This Archive searches the one archive, wherever it is and
+        // whatever the exclude settings say.
+        const found = query.archive
+          ? [query.archive]
+          : await vscode.workspace.findFiles(ARCHIVE_GLOB, excludeGlob(
+            vscode.workspace.getConfiguration('files').get<Record<string, unknown>>('exclude'),
+            vscode.workspace.getConfiguration('search').get<Record<string, unknown>>('exclude'),
+          ), maxArchives + 1, token);
         if (token.isCancellationRequested) return;
         const archiveLimit = found.length > maxArchives;
         const uris = found.slice(0, maxArchives).sort((a, b) => relativePath(a).localeCompare(relativePath(b)));
@@ -282,7 +329,9 @@ export function registerArchiveSearch(context: vscode.ExtensionContext): void {
         view.message = `Searching ${uris.length} ${uris.length === 1 ? 'archive' : 'archives'}…`;
         const summary = await searchArchives(
           [...byPath.keys()],
-          { ...query, maxResults },
+          // One archive gets as many matches as the search tool returns (1000)
+          // instead of a share of the list.
+          { ...query, maxResults, maxResultsPerArchive: query.archive ? maxResults : undefined },
           {
             onArchive: (archivePath, matches, capped) => results.addArchive(byPath.get(archivePath)!, matches, capped),
             onSkipped: (archivePath, reason) => results.addSkipped(byPath.get(archivePath)!, reason),
@@ -291,7 +340,7 @@ export function registerArchiveSearch(context: vscode.ExtensionContext): void {
         );
         if (current === cancellation) {
           results.flush();
-          view.message = summaryMessage(summary, uris.length, archiveLimit);
+          view.message = summaryMessage(summary, uris.length, archiveLimit, query.archive);
         }
       });
     } catch (error) {
@@ -330,6 +379,24 @@ export function registerArchiveSearch(context: vscode.ExtensionContext): void {
       if (!query) return;
       const problem = queryError(query.query, query.regex);
       if (problem) { void vscode.window.showErrorMessage(`Search MDZip Archives: ${problem}`); return; }
+      await run(query);
+    }),
+    vscode.commands.registerCommand('mdzip.searchArchive', async (target?: unknown, arg?: Partial<SearchQuery>) => {
+      const archive = archiveFor(target);
+      if (!archive) {
+        void vscode.window.showInformationMessage('Search in This Archive: open an .mdz in the MDZip editor first, or right-click one in the Explorer.');
+        return;
+      }
+      if (!isSearchable(archive)) {
+        void vscode.window.showErrorMessage(`Search in This Archive: ${path.basename(archive.path)} isn't on a disk the extension can read (${archive.scheme}:).`);
+        return;
+      }
+      // A query passed in (tests) runs without the input box. The explorer
+      // passes the selected files as the second argument, which has no query.
+      const query = typeof arg?.query === 'string'
+        ? { query: arg.query, caseSensitive: arg.caseSensitive ?? false, regex: arg.regex ?? false, archive }
+        : await askForQuery(results.query, archive);
+      if (!query) return;
       await run(query);
     }),
     vscode.commands.registerCommand('mdzip.refreshArchiveSearch', async () => {

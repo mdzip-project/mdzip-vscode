@@ -2,6 +2,7 @@ import * as vscode from 'vscode';
 import { MdzArchiveCore, type MdzArchiveEntryInfo } from '@mdzip/core-js';
 import { ARCHIVE_ENTRY_SCHEME, archiveEntryUri, parseArchiveEntryUri } from './archiveEntryFs';
 import { MdzEditorProvider } from './mdzEditorProvider';
+import { openDocumentsInVscode, openEntryInVscodeEditor } from './openInVscodeEditor';
 import { readArchiveBytes } from './mdzBytes';
 import { ArchiveManager, registerArchiveManager, supportFilePath } from './archiveManager';
 import { agentsMdAsset, readmeMdAsset } from './mdzTemplates';
@@ -395,8 +396,16 @@ export function registerContentsView(context: vscode.ExtensionContext): MdzConte
     vscode.window.tabGroups.onDidChangeTabs(() => void selectShown()),
     provider.onDidChangeTreeData(() => void selectShown()),
     view.onDidChangeVisibility(() => void selectShown()),
-    vscode.commands.registerCommand(SHOW_DOCUMENT_COMMAND, (archive: vscode.Uri, path: string) =>
-      MdzEditorProvider.revealEntry(archive, path)),
+    // mdzip.openDocumentsIn "vscode": a document opens from the archive in VS
+    // Code's own editor for .md, as Open in Separate Tab does. manifest.json keeps
+    // the MDZip editor's form.
+    vscode.commands.registerCommand(SHOW_DOCUMENT_COMMAND, async (archive: vscode.Uri, path: string) => {
+      if (openDocumentsInVscode() && path !== 'manifest.json') {
+        await openEntryInVscodeEditor(archive, path);
+        return;
+      }
+      await MdzEditorProvider.revealEntry(archive, path);
+    }),
     vscode.commands.registerCommand('mdzip.contents.openInTab', async (element?: ContentsElement) => {
       const target = element ?? view?.selection[0];
       if (target && target.node.kind !== 'folder') await vscode.commands.executeCommand('vscode.open', archiveEntryUri(target.archiveUri, target.node.path));
@@ -409,7 +418,7 @@ export function registerContentsView(context: vscode.ExtensionContext): MdzConte
     vscode.commands.registerCommand('mdzip.contents.refresh', () => provider.refresh()),
     vscode.commands.registerCommand('mdzip.contents.openArchive', async () => {
       const archive = provider.activeArchive;
-      if (archive) await vscode.commands.executeCommand('vscode.openWith', archive, MdzEditorProvider.VIEW_TYPE);
+      if (archive) await MdzEditorProvider.openInMdzipEditor(archive);
     })
   );
   return provider;

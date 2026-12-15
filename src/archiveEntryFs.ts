@@ -142,7 +142,7 @@ export class ArchiveEntryFileSystem implements vscode.FileSystemProvider {
       const message = `${name} has unsaved changes in the MDZip editor. Save or revert them, then save ${uri.path.split('/').pop()} again.`;
       void vscode.window.showWarningMessage(message, 'Save MDZip Changes').then(async (choice) => {
         if (choice === 'Save MDZip Changes') {
-          await vscode.commands.executeCommand('vscode.openWith', archiveUri, MdzEditorProvider.VIEW_TYPE);
+          await MdzEditorProvider.openInMdzipEditor(archiveUri);
           await vscode.commands.executeCommand('workbench.action.files.save');
         }
       });

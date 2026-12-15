@@ -2,7 +2,7 @@
   "name": "mdzip-vscode",
   "displayName": "MDZip Editor",
   "description": "Edit MDZip (.mdz) files — Markdown documents plus their images in one portable file — with live preview. Compare and merge them with Git, and let AI agents read and write them. Also opens plain Markdown (.md) files in the same editor via Open With.",
-  "version": "1.8.0",
+  "version": "1.8.1",
   "icon": "media/icons/mdzip-marketplace-icon.png",
   "publisher": "mdzip-project",
   "license": "Apache-2.0",
@@ -1143,6 +1143,16 @@
         "icon": "$(search)"
       },
       {
+        "command": "mdzip.chooseDocumentEditor",
+        "title": "MDZip: Choose Editor for Archive Documents..."
+      },
+      {
+        "command": "mdzip.searchArchive",
+        "title": "MDZip: Search in This Archive",
+        "shortTitle": "Search in This Archive",
+        "icon": "$(search)"
+      },
+      {
         "command": "mdzip.refreshArchiveSearch",
         "title": "Search Again",
         "icon": "$(refresh)"
@@ -1205,6 +1215,16 @@
           ],
           "default": "default",
           "markdownDescription": "Width of the rendered page in the MDZip editor's preview. Picking a width from the page width button in the editor toolbar changes this setting, and every open editor follows it."
+        },
+        "mdzip.openDocumentsIn": {
+          "type": "string",
+          "default": "mdzip",
+          "markdownDescription": "The editor an archive's Markdown documents open in, for a click on one in the **MDZip Contents** view and for an `.mdz` opened from the Explorer (which opens its entry point).\n\n[Choose an installed editor...](command:mdzip.chooseDocumentEditor)\n\n- `mdzip`: the MDZip editor.\n- `vscode`: the editor VS Code uses for `.md` files, or its text editor when that is MDZip's own or can't open files inside an archive.\n- `default`: VS Code's text editor.\n- Any other value is the id of an installed Markdown editor, as in `#workbench.editorAssociations#`.\n\nSaving writes the document back into the archive. **Open in MDZip Editor** in the MDZip Contents view still opens the MDZip editor, and `manifest.json` still opens in its form."
+        },
+        "mdzip.navigationPane": {
+          "type": "boolean",
+          "default": false,
+          "markdownDescription": "Show the MDZip editor's own contents pane, the file list that sat on the left of the editor before the **MDZip Contents** view replaced it. Off by default. Applies to editors opened after the change."
         },
         "mdzip.remoteImages": {
           "type": "boolean",
@@ -1349,6 +1369,9 @@
           "command": "mdzip.searchArchives"
         },
         {
+          "command": "mdzip.searchArchive"
+        },
+        {
           "command": "mdzip.refreshArchiveSearch",
           "when": "false"
         },
@@ -1468,6 +1491,11 @@
           "group": "1_mdzip@14"
         },
         {
+          "command": "mdzip.searchArchive",
+          "when": "resourceExtname == .mdz",
+          "group": "1_mdzip@14"
+        },
+        {
           "command": "mdzip.compareRenderedMarkdownWithGitBase",
           "when": "resourceExtname == .md",
           "group": "1_mdzip@14"
@@ -1559,9 +1587,14 @@
           "group": "navigation@4"
         },
         {
-          "command": "mdzip.contents.refresh",
+          "command": "mdzip.searchArchive",
           "when": "view == mdzip.contents",
           "group": "navigation@5"
+        },
+        {
+          "command": "mdzip.contents.refresh",
+          "when": "view == mdzip.contents",
+          "group": "navigation@6"
         },
         {
           "command": "mdzip.searchArchives",
@@ -1956,7 +1989,7 @@
     "compile:integration": "tsc -p tsconfig.integration.json",
     "watch": "esbuild src/extension.ts --bundle --outfile=dist/extension.js --external:vscode --alias:jsdom=./src/jsdomStub.js --format=cjs --platform=node --watch",
     "lint": "eslint src --ext ts",
-    "test": "npm run test:editor && npm run test:mcp && npm run test:document && npm run test:templates && npm run test:editor-provider && npm run test:stats && npm run test:linked-image && npm run test:git-blob && npm run test:merge-panel && npm run test:copilot-mcp-config && npm run test:contents-view && npm run test:manifest-entry && npm run test:archive-search && npm run test:standalone-mcp && npm run test:editor-mcp-config && npm run test:archive-edit && npm run test:archive-manager",
+    "test": "npm run test:editor && npm run test:mcp && npm run test:document && npm run test:templates && npm run test:editor-provider && npm run test:stats && npm run test:linked-image && npm run test:git-blob && npm run test:merge-panel && npm run test:copilot-mcp-config && npm run test:contents-view && npm run test:manifest-entry && npm run test:archive-search && npm run test:standalone-mcp && npm run test:editor-mcp-config && npm run test:archive-edit && npm run test:archive-manager && npm run test:markdown-editors",
     "test:integration": "npm run bundle && npm run compile:integration && node dist/integration/runTests.js",
     "bundle:test-merge-panel": "esbuild src/mdzMergePanel.ts --bundle --outfile=dist/test/mdzMergePanel.cjs --alias:vscode=./tests/vscode-mock.cjs --alias:jsdom=./src/jsdomStub.js --format=cjs --platform=node",
     "test:merge-panel": "npm run bundle:test-merge-panel && node --test tests/mdzMergePanel.test.cjs",
@@ -1975,6 +2008,7 @@
     "test:editor-mcp-config": "npm run bundle:test-editor-mcp-config && node --test tests/editorMcpConfig.test.cjs",
     "test:archive-edit": "esbuild tests/archiveEdit.test.ts tests/linkRewrite.test.ts --bundle --outdir=dist/test/archive-edit --format=cjs --platform=node --out-extension:.js=.cjs && node --test dist/test/archive-edit/archiveEdit.test.cjs dist/test/archive-edit/linkRewrite.test.cjs",
     "bundle:test-archive-manager": "esbuild src/archiveManager.ts --bundle --outfile=dist/test/archiveManager.cjs --alias:vscode=./tests/vscode-mock.cjs --alias:jsdom=./src/jsdomStub.js --format=cjs --platform=node",
+    "test:markdown-editors": "esbuild tests/markdownEditors.test.ts --bundle --outfile=dist/test/markdownEditors.test.cjs --format=cjs --platform=node && node --test dist/test/markdownEditors.test.cjs",
     "test:archive-manager": "npm run bundle:test-archive-manager && node --test tests/archiveManager.test.cjs"
   },
   "devDependencies": {

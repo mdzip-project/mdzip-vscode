@@ -1,7 +1,8 @@
 import * as vscode from 'vscode';
 import { registerArchiveEntryFileSystem } from './archiveEntryFs';
 import { registerContentsView } from './mdzContentsView';
-import { registerArchiveSearch } from './archiveSearchView';
+import { registerDocumentEditorPicker } from './openInVscodeEditor';
+import { archiveSearchSnapshot, registerArchiveSearch, type ArchiveSearchSnapshot } from './archiveSearchView';
 import * as path from 'path';
 import * as os from 'os';
 import { promises as fs } from 'fs';
@@ -294,6 +295,8 @@ export interface MdzipTestApi {
   documentImagePaths(uri: vscode.Uri): Promise<string[] | undefined>;
   /** The entry the MDZip editor on an archive shows (MDZip Contents view selection). */
   currentEntry(uri: vscode.Uri): string | undefined;
+  /** What the MDZip Search view shows: its message and the matches per archive and document. */
+  archiveSearchResults(): ArchiveSearchSnapshot | undefined;
   /** Run an MCP tool in-process, through @mdzip/mcp-server, the same code as the bundled MCP server. */
   runMcpTool(name: string, args: Record<string, unknown>): Promise<ToolResult>;
   /** The user-profile mcp.json path `mdzip.enableUserMcp` writes to. For integration tests only. */
@@ -770,6 +773,7 @@ export function activate(context: vscode.ExtensionContext): MdzipTestApi {
   registerArchiveEntryFileSystem(context);
   // The MDZip Contents view in the Explorer: the active archive's files, opened through that file system.
   registerContentsView(context);
+  registerDocumentEditorPicker(context);
   // Search MDZip Archives: the Markdown in every .mdz in the workspace (#24).
   registerArchiveSearch(context);
 
@@ -1616,6 +1620,7 @@ export function activate(context: vscode.ExtensionContext): MdzipTestApi {
     documentTitle(uri) { return MdzEditorProvider.documentTitle(uri); },
     documentImagePaths(uri) { return MdzEditorProvider.documentImagePaths(uri); },
     currentEntry(uri) { return MdzEditorProvider.currentEntry(uri); },
+    archiveSearchResults() { return archiveSearchSnapshot(); },
     runMcpTool(name, args) { return callTool(name, args); },
     getUserMcpConfigPath() { return getUserMcpConfigUri(context).fsPath; },
     runClaudeMcpRepairCheck() { return maybeRepairClaudeMcpConfig(context); },

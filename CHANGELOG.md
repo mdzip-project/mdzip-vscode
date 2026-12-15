@@ -1,5 +1,12 @@
 # Change Log
 
+## [1.8.1] - 2026-12-14
+
+### Added
+- **Search in This Archive.** The search button in the MDZip Contents view's title bar, **MDZip: Search in This Archive** on an `.mdz` file's Explorer menu, and the command palette command (for the archive open in the MDZip editor) search the Markdown documents of that one archive instead of every `.mdz` in the workspace. Matches show in the MDZip Search view as before, and **Search Again** stays with the same archive. It searches the archive even outside the workspace or in a folder `search.exclude` skips, and lists up to 1000 matches from it instead of the 200 an archive gets in a workspace-wide search.
+- **Open an archive's documents in another Markdown editor.** **MDZip: Choose Editor for Archive Documents...** (also linked from the new `mdzip.openDocumentsIn` setting) lists the Markdown editors you have installed, next to VS Code's text editor and the MDZip editor, which stays the default. With another editor chosen, opening an `.mdz` from the Explorer opens its entry point there, and a click on a document in the MDZip Contents view opens that document. Saving writes it back into the archive. **Open in MDZip Editor** in the MDZip Contents view still opens the MDZip editor, and `manifest.json` still opens in its form.
+- **`mdzip.navigationPane` setting.** Turn it on to bring back the MDZip editor's own contents pane, the file list on the left of the editor that 1.8.0 replaced with the **MDZip Contents** view, with its unused-image marking. Off by default. It applies to MDZip tabs opened after the change.
+
 ## [1.8.0] - 2026-12-11
 
 ### Added

@@ -140,7 +140,7 @@ export class ArchiveManager implements vscode.TreeDragAndDropController<Contents
         'Save MDZip Changes'
       );
       if (choice === 'Save MDZip Changes') {
-        await vscode.commands.executeCommand('vscode.openWith', archive, MdzEditorProvider.VIEW_TYPE);
+        await MdzEditorProvider.openInMdzipEditor(archive);
         await vscode.commands.executeCommand('workbench.action.files.save');
       }
       return false;
@@ -274,7 +274,7 @@ export class ArchiveManager implements vscode.TreeDragAndDropController<Contents
     if (!archive) return;
     const { entryPoint } = (await this.current(archive)).facts;
     if (!entryPoint) {
-      await vscode.commands.executeCommand('vscode.openWith', archive, MdzEditorProvider.VIEW_TYPE);
+      await MdzEditorProvider.openInMdzipEditor(archive);
       return;
     }
     await MdzEditorProvider.revealEntry(archive, entryPoint);

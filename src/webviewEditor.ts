@@ -73,6 +73,7 @@ interface OpenWorkspaceDirectMessage {
   layout?: MdzipWorkspaceLayout;
   // See the matching comment in mdzEditorProvider.ts's OpenWorkspaceDirectMessage.
   readOnly: boolean;
+  navigationPane?: boolean;
 }
 
 interface DocumentTextMessage {
@@ -106,6 +107,8 @@ let currentLayout: MdzipWorkspaceLayout = 'preview';
 let currentSourceFormat: MdzipSourceFormat = 'mdz';
 let editor: MdzipWorkspaceView | null = null;
 let hasOpenedWorkspace = false;
+// The mdzip.navigationPane setting, sent with each open.
+let navigationPane = false;
 // The latest open: a search result (revealEntry) waits for it before opening its document.
 let workspaceOpened: Promise<unknown> = Promise.resolve();
 
@@ -633,17 +636,20 @@ window.addEventListener('message', (event: MessageEvent<OpenWorkspaceMessage | O
     if (generation === openGeneration) { pendingViewState = null; }
   };
   releaseScrollHold?.();
+  const wantNavigationPane = message.type === 'openWorkspaceDirect' && message.navigationPane === true;
 
   if (!editor) {
     currentLayout = layout;
     currentSourceFormat = message.sourceFormat;
+    navigationPane = wantNavigationPane;
     editor = createEditor(currentLayout, currentSourceFormat);
     currentWorker = createArchiveWorker();
-  } else if (layout !== currentLayout || message.sourceFormat !== currentSourceFormat) {
+  } else if (layout !== currentLayout || message.sourceFormat !== currentSourceFormat || wantNavigationPane !== navigationPane) {
     editor.destroy();
     rootElement.replaceChildren();
     currentLayout = layout;
     currentSourceFormat = message.sourceFormat;
+    navigationPane = wantNavigationPane;
     editor = createEditor(currentLayout, currentSourceFormat, navigationOpen);
     // destroy() above terminates the worker paired with the old editor instance.
     currentWorker = createArchiveWorker();
@@ -822,13 +828,15 @@ function createEditor(
   return new MdzipWorkspaceView(rootElement, {
     controls: {
       preset: 'hosted-editor',
-      // No contents pane: the MDZip Contents view in VS Code's sidebar lists,
-      // manages and opens an archive's files (and marks unused images), and
-      // shows documents and manifest.json in this editor.
-      navigation: false,
+      // No contents pane by default: the MDZip Contents view in VS Code's
+      // sidebar lists, manages and opens an archive's files (and marks unused
+      // images), and shows documents and manifest.json in this editor. The
+      // mdzip.navigationPane setting brings the editor's own pane back.
+      navigation: isMdz && navigationPane,
       title: isMdz,
-      // Unused images are marked and removed in the MDZip Contents view.
-      orphanActions: false,
+      // Unused images are marked and removed in the MDZip Contents view, and
+      // in the editor's pane when it is shown.
+      orphanActions: isMdz && navigationPane,
       // VS Code's webview host already provides find-in-page (Ctrl+F) over
       // the rendered content, so the editor's own search button would be
       // redundant here.

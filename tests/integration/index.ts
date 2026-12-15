@@ -10,6 +10,7 @@ export function run(): Promise<void> {
   mocha.addFile(path.resolve(__dirname, 'git-textconv.test.js'));
   mocha.addFile(path.resolve(__dirname, 'archive-entry-images.test.js'));
   mocha.addFile(path.resolve(__dirname, 'contents-show-document.test.js'));
+  mocha.addFile(path.resolve(__dirname, 'search-in-archive.test.js'));
 
   return new Promise((resolve, reject) => {
     mocha.run(failures => {

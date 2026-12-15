@@ -6,6 +6,8 @@ import { openMarkdownGitDiff } from './mdGitDiff';
 import { newerRef } from './mdGitSource';
 import { logInfo, logError } from './mdzLog';
 import { readArchiveBytes } from './mdzBytes';
+import { MdzArchiveCore } from '@mdzip/core-js';
+import { openDocumentsInVscode, openEntryInVscodeEditor } from './openInVscodeEditor';
 import { MdzStatsStatusBar } from './mdzStatsStatusBar';
 import { MARKDOWN_ICON_ID, MDZ_ICON_ID, parseStatsReport } from './mdzStats';
 import {
@@ -102,8 +104,23 @@ export class MdzEditorProvider implements vscode.CustomEditorProvider<MdzDocumen
       return;
     }
     MdzEditorProvider._pendingReveals.set(uri.toString(), message);
+    await MdzEditorProvider.openInMdzipEditor(uri);
+  }
+
+  /**
+   * Opens an archive in the MDZip editor even when mdzip.openDocumentsIn is
+   * "vscode" (which turns an .mdz opened from the Explorer into its entry point
+   * in VS Code's editor): the extension's own "in the MDZip editor" actions.
+   */
+  public static async openInMdzipEditor(uri: vscode.Uri): Promise<void> {
+    const key = uri.toString();
+    MdzEditorProvider._explicitOpens.add(key);
+    // An already-open editor is only revealed, so the mark must not outlive this open.
+    setTimeout(() => MdzEditorProvider._explicitOpens.delete(key), 10_000);
     await vscode.commands.executeCommand('vscode.openWith', uri, MdzEditorProvider.VIEW_TYPE);
   }
+
+  private static readonly _explicitOpens = new Set<string>();
 
   private static readonly _pendingReveals = new Map<string, { type: 'revealEntry'; path: string; anchor?: string }>();
 
@@ -116,6 +133,37 @@ export class MdzEditorProvider implements vscode.CustomEditorProvider<MdzDocumen
   /** The entry the MDZip editor on `uri` shows, if one is open and has loaded. */
   public static currentEntry(uri: vscode.Uri): string | undefined {
     return MdzEditorProvider._currentEntries.get(uri.toString());
+  }
+
+  /**
+   * mdzip.openDocumentsIn "vscode": an .mdz opened from the Explorer (or with
+   * vscode.open) shows its entry point in VS Code's editor for .md instead.
+   * Not for the extension's own MDZip-editor opens (openInMdzipEditor,
+   * revealEntry), a second pane, or an archive without an entry point.
+   */
+  private _openInVscodeInstead(document: MdzDocument, webviewPanel: vscode.WebviewPanel): boolean {
+    const key = document.uri.toString();
+    if (!openDocumentsInVscode() || document.uri.scheme !== 'file' || document.sourceFormat !== 'mdz') return false;
+    if (MdzEditorProvider._explicitOpens.delete(key) || MdzEditorProvider._pendingReveals.has(key)) return false;
+    if (MdzEditorProvider._nextOpenModes.has(key) || (this._panelsByDocument.get(key)?.size ?? 0) > 0) return false;
+    // The panel is closed only after resolveCustomEditor has returned: closing
+    // it while VS Code is still opening it fails the open with "OverlayWebview
+    // has been disposed". Until then it stays blank.
+    webviewPanel.webview.html = '<!DOCTYPE html><html><body></body></html>';
+    const viewColumn = webviewPanel.viewColumn;
+    void (async () => {
+      let entryPoint: string | null = null;
+      try {
+        const core = await MdzArchiveCore.open(new Uint8Array(await readArchiveBytes(document.uri)));
+        entryPoint = await core.resolveEntryPoint();
+      } catch {
+        // Unreadable or no entry point: the MDZip editor shows why.
+      }
+      webviewPanel.dispose();
+      if (entryPoint) await openEntryInVscodeEditor(document.uri, entryPoint, { viewColumn });
+      else await MdzEditorProvider.openInMdzipEditor(document.uri);
+    })().catch((error) => logError('Failed to open the archive in VS Code\'s editor', error));
+    return true;
   }
 
   /** Close all open MDZip custom-editor panes for a given URI. */
@@ -406,6 +454,10 @@ export class MdzEditorProvider implements vscode.CustomEditorProvider<MdzDocumen
       && (document.uri.scheme === 'git' || document.uri.scheme === 'gitlens')
       && this._redirectMarkdownGitDiff(document.uri, webviewPanel)
     ) {
+      return;
+    }
+
+    if (webviewPanel.viewType === MdzEditorProvider.VIEW_TYPE && this._openInVscodeInstead(document, webviewPanel)) {
       return;
     }
 
@@ -1089,6 +1141,7 @@ export class MdzEditorProvider implements vscode.CustomEditorProvider<MdzDocumen
         fileName,
         layout,
         readOnly: document.readOnly,
+        navigationPane: vscode.workspace.getConfiguration('mdzip').get<boolean>('navigationPane', false),
       } satisfies OpenWorkspaceDirectMessage;
     } catch (error) {
       logError('Failed to build workspace content', error);
@@ -1495,7 +1548,7 @@ export class MdzEditorProvider implements vscode.CustomEditorProvider<MdzDocumen
     await document.resetAfterMdzConversion();
 
     MdzEditorProvider.markNextOpenInSplit(targetUri);
-    await vscode.commands.executeCommand('vscode.openWith', targetUri, MdzEditorProvider.VIEW_TYPE);
+    await MdzEditorProvider.openInMdzipEditor(targetUri);
   }
 
   /**
@@ -1911,7 +1964,7 @@ export class MdzEditorProvider implements vscode.CustomEditorProvider<MdzDocumen
 
     await vscode.workspace.fs.writeFile(targetUri, archiveBytes);
     MdzEditorProvider.markNextOpenInSplit(targetUri);
-    await vscode.commands.executeCommand('vscode.openWith', targetUri, MdzEditorProvider.VIEW_TYPE);
+    await MdzEditorProvider.openInMdzipEditor(targetUri);
   }
 
   private _markdownConversionTargetUri(uri: vscode.Uri): vscode.Uri {
@@ -2116,6 +2169,8 @@ interface OpenWorkspaceDirectMessage {
   // The webview opens with mode: 'read-only' when set, instead of silently
   // accepting edits that only fail with a raw EPERM at save time.
   readOnly: boolean;
+  // The mdzip.navigationPane setting: show the editor's own contents pane.
+  navigationPane: boolean;
 }
 
 interface DocumentTextMessage {
