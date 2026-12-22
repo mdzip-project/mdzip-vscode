@@ -53,7 +53,18 @@ import {
   updateBinaryInArchive,
   isImagePath,
   MdzipWorkspaceService,
+  scanMarkdownWebImages,
+  type MdzipWebImageDownloadResult,
 } from '@mdzip/editor';
+import {
+  downloadWebImagesWithProgress,
+  offerWebImageDownload,
+  registerWebImageCommands,
+  showWebImageResult,
+  webImageChoiceFrom,
+  webImageChoiceItems,
+  type WebImageChoiceKey,
+} from './webImages';
 
 const BUNDLED_MCP_SERVER_LABEL = 'MDZip MCP Server';
 const BUNDLED_MCP_SERVER_KEY = 'MDZip';
@@ -650,6 +661,8 @@ export function activate(context: vscode.ExtensionContext): MdzipTestApi {
       const baseName = sourceName.replace(/\.md$/i, '') || 'document';
       const derivedTitle = suggestedTitleFromMarkdown(markdown, baseName);
       const relativeImageAssets = await collectRelativeMarkdownImageAssets(sourceUri, markdown);
+      // Counted from the text; nothing is fetched unless the user keeps the box ticked.
+      const webImages = scanMarkdownWebImages(markdown);
 
       // A single checkbox-style multi-select instead of sequential modal prompts — VS Code's
       // MessageOptions (showInformationMessage/showWarningMessage, modal or not) has no
@@ -661,7 +674,7 @@ export function activate(context: vscode.ExtensionContext): MdzipTestApi {
         ? { ...CONVERT_TO_MDZ_HARDCODED_DEFAULTS, ...remembered }
         : CONVERT_TO_MDZ_HARDCODED_DEFAULTS;
 
-      type ConvertOptionKey = keyof ConvertToMdzChoices | 'rememberChoices';
+      type ConvertOptionKey = keyof ConvertToMdzChoices | 'rememberChoices' | WebImageChoiceKey;
       type ConvertOption = vscode.QuickPickItem & { key: ConvertOptionKey };
       const options: ConvertOption[] = [];
       if (relativeImageAssets.length > 0) {
@@ -670,6 +683,9 @@ export function activate(context: vscode.ExtensionContext): MdzipTestApi {
           label: `$(file-media) Copy ${relativeImageAssets.length} relative image reference${relativeImageAssets.length === 1 ? '' : 's'} into the archive`,
           picked: defaults.copyImages,
         });
+      }
+      if (webImages.urls.length > 0) {
+        options.push(...webImageChoiceItems(webImages.urls.length, webImages.badges.length));
       }
       options.push({
         key: 'addAgentsGuide',
@@ -749,7 +765,16 @@ export function activate(context: vscode.ExtensionContext): MdzipTestApi {
         return; // Target exists and the user declined to overwrite it — abort, nothing written.
       }
 
-      const bytes = await buildNewArchiveBytesWithTitle(markdown, derivedTitle, buildAssets);
+      let bytes = await buildNewArchiveBytesWithTitle(markdown, derivedTitle, buildAssets);
+      let webImageResult: MdzipWebImageDownloadResult | undefined;
+      if (webImages.urls.length > 0) {
+        const webChoice = webImageChoiceFrom(selectedKeys);
+        if (webChoice.download) {
+          // Into the new archive in memory, before it's written; a cancel writes it without them.
+          webImageResult = await downloadWebImagesWithProgress(bytes, path.posix.basename(targetUri.path), webChoice.recordSources);
+          bytes = webImageResult.bytes;
+        }
+      }
       await vscode.workspace.fs.writeFile(targetUri, bytes);
 
       if (chosen.deleteOriginal) {
@@ -765,9 +790,14 @@ export function activate(context: vscode.ExtensionContext): MdzipTestApi {
 
       MdzEditorProvider.markNextOpenInSplit(targetUri);
       await vscode.commands.executeCommand('vscode.openWith', targetUri, 'mdzip.mdzEditor');
+      if (webImageResult) {
+        await showWebImageResult(webImageResult, path.posix.basename(targetUri.path));
+      }
     })
   );
 
+  // MDZip: Download Web Images... (images from the web into the .mdz, as MDZip Studio does).
+  registerWebImageCommands(context, resolveMdzFileForCommand);
 
   // Files inside an archive, opened in any VS Code editor (draw.io, PDF, text, ...).
   registerArchiveEntryFileSystem(context);
@@ -1569,6 +1599,8 @@ export function activate(context: vscode.ExtensionContext): MdzipTestApi {
       await vscode.workspace.fs.writeFile(targetUri, packed.archiveBytes);
       MdzEditorProvider.markNextOpenInSplit(targetUri);
       await vscode.commands.executeCommand('vscode.openWith', targetUri, 'mdzip.mdzEditor');
+      // Its documents may use images from the web: offer to copy them in (quiet if none).
+      await offerWebImageDownload(targetUri, { quiet: true });
     })
   );
 

@@ -103,6 +103,180 @@ if (!root) {
 }
 const rootElement = root;
 
+// The blocked-images bar, as Outlook and File Explorer's preview show: with
+// mdzip.remoteImages off, the page's Content-Security-Policy blocks images from
+// the web, and each block is reported here. Plain http: images are always
+// blocked, so only https: ones count.
+const blockedWebImages = new Set<string>();
+let remoteImagesBar: HTMLElement | null = null;
+let remoteImagesBarDismissed = false;
+
+// The bar brings its own styles (and the layout that makes room for it), so it
+// looks right whatever page the host built.
+const REMOTE_IMAGES_BAR_CSS = `
+body { display: flex; flex-direction: column; }
+#mdzip-editor-root { flex: 1 1 auto; min-height: 0; height: auto; }
+#mdzip-remote-images-bar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 30px;
+  box-sizing: border-box;
+  padding: 3px 4px 3px 12px;
+  font-family: var(--vscode-font-family, sans-serif);
+  font-size: 12px;
+  line-height: 18px;
+  /* The theme's info colors, as VS Code's own info messages use. */
+  color: var(--vscode-inputValidation-infoForeground, var(--vscode-foreground));
+  background: var(--vscode-inputValidation-infoBackground, rgba(0, 120, 212, 0.15));
+  border-bottom: 1px solid var(--vscode-inputValidation-infoBorder, var(--vscode-focusBorder, #0078d4));
+}
+#mdzip-remote-images-bar .icon {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  color: var(--vscode-notificationsInfoIcon-foreground, var(--vscode-editorInfo-foreground, #3794ff));
+}
+#mdzip-remote-images-bar a.settings {
+  flex: none;
+  margin: 0 4px;
+  color: var(--vscode-textLink-foreground, #3794ff);
+  text-decoration: none;
+  cursor: pointer;
+}
+#mdzip-remote-images-bar a.settings:hover {
+  color: var(--vscode-textLink-activeForeground, var(--vscode-textLink-foreground, #3794ff));
+  text-decoration: underline;
+}
+#mdzip-remote-images-bar a.settings:focus-visible {
+  outline: 1px solid var(--vscode-focusBorder);
+  outline-offset: 1px;
+}
+#mdzip-remote-images-bar[hidden] { display: none; }
+#mdzip-remote-images-bar .text {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  margin-right: 6px;
+}
+#mdzip-remote-images-bar button {
+  flex: none;
+  height: 22px;
+  margin: 0;
+  padding: 0 8px;
+  font: inherit;
+  line-height: 20px;
+  border: 1px solid var(--vscode-button-border, transparent);
+  border-radius: 2px;
+  cursor: pointer;
+  color: var(--vscode-button-secondaryForeground, var(--vscode-foreground));
+  background: var(--vscode-button-secondaryBackground, rgba(128, 128, 128, 0.2));
+}
+#mdzip-remote-images-bar button:hover {
+  background: var(--vscode-button-secondaryHoverBackground, rgba(128, 128, 128, 0.3));
+}
+#mdzip-remote-images-bar button:focus-visible {
+  outline: 1px solid var(--vscode-focusBorder);
+  outline-offset: 1px;
+}
+#mdzip-remote-images-bar button.close {
+  width: 22px;
+  padding: 0;
+  margin-left: 2px;
+  border-color: transparent;
+  color: var(--vscode-icon-foreground, var(--vscode-foreground));
+  background: transparent;
+}
+#mdzip-remote-images-bar button.close:hover {
+  background: var(--vscode-toolbar-hoverBackground, rgba(128, 128, 128, 0.2));
+}
+`;
+
+function showRemoteImagesBar(): void {
+  if (remoteImagesBarDismissed) return;
+  if (!remoteImagesBar) {
+    const style = document.createElement('style');
+    style.textContent = REMOTE_IMAGES_BAR_CSS;
+    document.head.append(style);
+    const bar = document.createElement('div');
+    bar.id = 'mdzip-remote-images-bar';
+    bar.setAttribute('role', 'status');
+    // An "i" in a circle, drawn here (no icon font in the page).
+    const svgNs = 'http://www.w3.org/2000/svg';
+    const icon = document.createElementNS(svgNs, 'svg');
+    icon.setAttribute('class', 'icon');
+    icon.setAttribute('viewBox', '0 0 16 16');
+    icon.setAttribute('aria-hidden', 'true');
+    const circle = document.createElementNS(svgNs, 'circle');
+    circle.setAttribute('cx', '8');
+    circle.setAttribute('cy', '8');
+    circle.setAttribute('r', '6.5');
+    circle.setAttribute('fill', 'none');
+    circle.setAttribute('stroke', 'currentColor');
+    circle.setAttribute('stroke-width', '1.2');
+    const stem = document.createElementNS(svgNs, 'rect');
+    stem.setAttribute('x', '7.4');
+    stem.setAttribute('y', '7');
+    stem.setAttribute('width', '1.2');
+    stem.setAttribute('height', '4.5');
+    stem.setAttribute('fill', 'currentColor');
+    const dot = document.createElementNS(svgNs, 'circle');
+    dot.setAttribute('cx', '8');
+    dot.setAttribute('cy', '5');
+    dot.setAttribute('r', '0.8');
+    dot.setAttribute('fill', 'currentColor');
+    icon.append(circle, stem, dot);
+    bar.append(icon);
+    const text = document.createElement('span');
+    text.className = 'text';
+    bar.append(text);
+    const button = (label: string, title: string, onClick: () => void, className?: string) => {
+      const element = document.createElement('button');
+      element.type = 'button';
+      element.textContent = label;
+      element.title = title;
+      if (className) element.className = className;
+      element.addEventListener('click', onClick);
+      bar.append(element);
+    };
+    button('Show Images', 'Load the images from the web in this tab', () => vscode.postMessage({ type: 'remoteImages', action: 'show' }));
+    button('Always Show', 'Turn on the MDZip: Remote Images setting, for every document', () => vscode.postMessage({ type: 'remoteImages', action: 'always' }));
+    // Where Always Show is stored, and how to turn it off again.
+    const settings = document.createElement('a');
+    settings.className = 'settings';
+    settings.href = '#';
+    settings.textContent = 'Settings';
+    settings.title = 'Open the MDZip: Remote Images setting (mdzip.remoteImages)';
+    settings.addEventListener('click', (event) => {
+      event.preventDefault();
+      vscode.postMessage({ type: 'remoteImages', action: 'settings' });
+    });
+    bar.append(settings);
+    button('\u2715', 'Close', () => {
+      remoteImagesBarDismissed = true;
+      bar.hidden = true;
+    }, 'close');
+    document.body.insertBefore(bar, rootElement);
+    remoteImagesBar = bar;
+  }
+  const count = blockedWebImages.size;
+  const text = remoteImagesBar.querySelector('.text');
+  if (text) {
+    text.textContent = `${count === 1 ? '1 image' : `${count} images`} from the web ${count === 1 ? "wasn't" : "weren't"} loaded, to protect your privacy.`;
+    (text as HTMLElement).title = `${text.textContent} Loading an image from the web tells its website that you opened this document.`;
+  }
+}
+
+document.addEventListener('securitypolicyviolation', (event) => {
+  if (event.effectiveDirective !== 'img-src' || !/^https:/i.test(event.blockedURI)) return;
+  const before = blockedWebImages.size;
+  blockedWebImages.add(event.blockedURI);
+  if (blockedWebImages.size !== before) showRemoteImagesBar();
+});
+
 let currentLayout: MdzipWorkspaceLayout = 'preview';
 let currentSourceFormat: MdzipSourceFormat = 'mdz';
 let editor: MdzipWorkspaceView | null = null;

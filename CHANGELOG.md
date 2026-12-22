@@ -1,5 +1,11 @@
 # Change Log
 
+## [Unreleased]
+
+### Added
+- **Images from the web can go inside the file.** **MDZip: Download Web Images...** (in the command palette, the MDZip editor's **...** menu and an `.mdz` file's Explorer menu) downloads the images a document loads from the web into the `.mdz`, so it's self-contained. **MDZip: Convert .md To .mdz** offers it too, and so do **MDZip: Convert Folder to .mdz**, converting a document in the editor, and Save As. **Note where each one came from**, on by default, records each image's address in the file. You get a list of the images it couldn't get and why; those keep their links. Nothing is downloaded unless you say so.
+- **A bar says when images from the web weren't shown.** With the **MDZip: Remote Images** setting off, the MDZip editor used to show them as broken pictures. Now a bar at the top says how many it didn't load, with **Show Images** (for that tab), **Always Show**, and **Settings** to see or change the setting.
+
 ## [1.8.1] - 2026-12-14
 
 ### Added
