@@ -9,6 +9,7 @@ import { readArchiveBytes } from './mdzBytes';
 import { MdzArchiveCore } from '@mdzip/core-js';
 import { openDocumentsInVscode, openEntryInVscodeEditor } from './openInVscodeEditor';
 import { MdzStatsStatusBar } from './mdzStatsStatusBar';
+import { offerWebImageDownload } from './webImages';
 import { MARKDOWN_ICON_ID, MDZ_ICON_ID, parseStatsReport } from './mdzStats';
 import {
   DEFAULT_IMAGE_SUBFOLDER,
@@ -940,6 +941,36 @@ export class MdzEditorProvider implements vscode.CustomEditorProvider<MdzDocumen
           break;
         }
 
+        case 'remoteImages':
+          // The bar the webview shows when it blocked images from the web.
+          if (message.action === 'settings') {
+            await vscode.commands.executeCommand('workbench.action.openSettings', 'mdzip.remoteImages');
+            return;
+          }
+          if (message.action !== 'show' && message.action !== 'always') return;
+          if (message.action === 'always') {
+            await vscode.workspace.getConfiguration('mdzip').update('remoteImages', true, vscode.ConfigurationTarget.Global);
+            // Say where it's stored, so it isn't a magic switch.
+            void vscode.window
+              .showInformationMessage('Images from the web now show in MDZip editors. To turn this off, clear the MDZip: Remote Images setting.', 'Open Setting')
+              .then((choice) => {
+                if (choice === 'Open Setting') void vscode.commands.executeCommand('workbench.action.openSettings', 'mdzip.remoteImages');
+              });
+          }
+          if (document.isDirty) {
+            // Reloading the page re-reads the document; don't risk unsaved edits.
+            void vscode.window.showInformationMessage(
+              message.action === 'always'
+                ? 'Web images will show in editors opened from now on. Save this document and reopen it to see them here.'
+                : 'Save this document first, then choose Show Images again.'
+            );
+            return;
+          }
+          // The page's Content-Security-Policy is fixed when it loads, so load it again allowing https: images.
+          initialContentPayload = null;
+          webviewPanel.webview.html = this._buildWebviewHtml(webviewPanel.webview, document, true);
+          break;
+
         case 'ready':
           // Webview is ready — send initial content
           await sendInitialContent();
@@ -1013,6 +1044,11 @@ export class MdzEditorProvider implements vscode.CustomEditorProvider<MdzDocumen
     } catch (error) {
       showFriendlySaveError(error, destination);
       throw error;
+    }
+    if (document.sourceFormat !== 'markdown' && /\.mdz(\.zip)?$/i.test(destination.path)) {
+      // As MDZip Studio does after Save As: offer to copy the copy's web images
+      // into it (quiet when it has none). Not awaited, so the save finishes first.
+      void offerWebImageDownload(destination, { quiet: true });
     }
   }
 
@@ -1167,7 +1203,7 @@ export class MdzEditorProvider implements vscode.CustomEditorProvider<MdzDocumen
   }
 
   /** Build the HTML for the webview panel. */
-  private _buildWebviewHtml(webview: vscode.Webview, _document: MdzDocument): string {
+  private _buildWebviewHtml(webview: vscode.Webview, _document: MdzDocument, allowRemoteImages = false): string {
     const mediaDir = path.join(this.context.extensionPath, 'media');
     const scriptUri = webview.asWebviewUri(vscode.Uri.file(path.join(mediaDir, 'editor.bundle.js')));
     // Off-main-thread archive parsing (see webviewEditor.ts's worker wiring) — the
@@ -1177,7 +1213,8 @@ export class MdzEditorProvider implements vscode.CustomEditorProvider<MdzDocumen
     const nonce = getNonce();
     // Remote images (https: only, like VS Code's Markdown preview) only if the user turned
     // them on (off by default: loading one tells its server the document was opened). Read once per editor: a settings change applies to editors opened after it.
-    const remoteImages = vscode.workspace.getConfiguration('mdzip').get<boolean>('remoteImages', false) ? ' https:' : '';
+    // `allowRemoteImages`: Show Images on the blocked-images bar, for this tab only.
+    const remoteImages = allowRemoteImages || vscode.workspace.getConfiguration('mdzip').get<boolean>('remoteImages', false) ? ' https:' : '';
 
     return /* html */ `<!DOCTYPE html>
 <html lang="en">
@@ -1549,6 +1586,9 @@ export class MdzEditorProvider implements vscode.CustomEditorProvider<MdzDocumen
 
     MdzEditorProvider.markNextOpenInSplit(targetUri);
     await MdzEditorProvider.openInMdzipEditor(targetUri);
+    // The new .mdz may use images from the web: offer to copy them in (quiet if
+    // none). Not awaited: this can run inside the .md's save.
+    void offerWebImageDownload(targetUri, { quiet: true });
   }
 
   /**
@@ -1965,6 +2005,9 @@ export class MdzEditorProvider implements vscode.CustomEditorProvider<MdzDocumen
     await vscode.workspace.fs.writeFile(targetUri, archiveBytes);
     MdzEditorProvider.markNextOpenInSplit(targetUri);
     await MdzEditorProvider.openInMdzipEditor(targetUri);
+    // The new .mdz may use images from the web: offer to copy them in (quiet if
+    // none). Not awaited: this can run inside the .md's save.
+    void offerWebImageDownload(targetUri, { quiet: true });
   }
 
   private _markdownConversionTargetUri(uri: vscode.Uri): vscode.Uri {
@@ -2098,7 +2141,10 @@ interface WebviewMessage {
     | 'manifestChanged'
     | 'previewWidthChanged'
     | 'openArchiveEntry'
-    | 'readDroppedUris';
+    | 'readDroppedUris'
+    | 'remoteImages';
+  /** remoteImages: which button on the blocked-images bar. */
+  action?: 'show' | 'always' | 'settings';
   markdown?: string;
   uris?: unknown;
   requestId?: number;
